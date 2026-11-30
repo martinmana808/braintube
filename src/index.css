@@ -1,45 +1,126 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-:root {
-  font-family: 'Inter', system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-  color-scheme: dark;
+/* ---------------------------------------------------------------------------
+   BrainTube design tokens. Light theme only.
+   --------------------------------------------------------------------------- */
+@theme {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Brand green (from the BrainTube mark) */
+  --color-brand-50: #f0fdf4;
+  --color-brand-100: #dcfce7;
+  --color-brand-200: #bbf7d0;
+  --color-brand-300: #86efac;
+  --color-brand-400: #4ade80;
+  --color-brand-500: #22c55e;
+  --color-brand-600: #16a34a;
+  --color-brand-700: #15803d;
+
+  /* Surfaces */
+  --color-canvas: #f4f4f5;
+  --color-surface: #ffffff;
+  --color-line: #e7e7ea;
+  --color-line-strong: #d9d9de;
+
+  --shadow-card: 0 1px 2px rgb(24 24 27 / 0.04), 0 1px 3px rgb(24 24 27 / 0.05);
+  --shadow-lift: 0 2px 4px rgb(24 24 27 / 0.04), 0 8px 24px -6px rgb(24 24 27 / 0.12);
+  --shadow-pop: 0 0 0 1px rgb(24 24 27 / 0.06), 0 16px 40px -12px rgb(24 24 27 / 0.28), 0 6px 12px -6px rgb(24 24 27 / 0.08);
+  --shadow-panel: 0 0 0 1px rgb(24 24 27 / 0.05), 0 1px 2px rgb(24 24 27 / 0.04), 0 4px 16px -8px rgb(24 24 27 / 0.08);
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-fade-in: fade-in 160ms var(--ease-out-soft);
+  --animate-fade-out: fade-out 120ms ease-in;
+  --animate-pop-in: pop-in 200ms var(--ease-out-soft);
+  --animate-pop-out: pop-out 120ms ease-in;
+  --animate-slide-in-left: slide-in-left 240ms var(--ease-out-soft);
+  --animate-slide-out-left: slide-out-left 160ms ease-in;
+  --animate-shimmer: shimmer 1.4s linear infinite;
+
+  @keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
+  @keyframes fade-out { from { opacity: 1 } to { opacity: 0 } }
+  @keyframes pop-in {
+    from { opacity: 0; transform: translateY(6px) scale(0.98) }
+    to { opacity: 1; transform: translateY(0) scale(1) }
+  }
+  @keyframes pop-out {
+    from { opacity: 1; transform: scale(1) }
+    to { opacity: 0; transform: scale(0.98) }
+  }
+  @keyframes slide-in-left { from { transform: translateX(-100%) } to { transform: translateX(0) } }
+  @keyframes slide-out-left { from { transform: translateX(0) } to { transform: translateX(-100%) } }
+  @keyframes shimmer { from { background-position: 200% 0 } to { background-position: -200% 0 } }
 }
 
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-  @apply bg-gray-50 text-gray-900 dark:bg-[#050505] dark:text-gray-200 transition-colors duration-200;
+@layer base {
+  :root {
+    color-scheme: light;
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-canvas font-sans text-zinc-900;
+    min-width: 320px;
+  }
+
+  ::selection {
+    @apply bg-brand-200 text-zinc-900;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brand-500);
+    outline-offset: 2px;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
 }
 
-/* Custom Scrollbar */
-.custom-scrollbar::-webkit-scrollbar {
-  width: 6px;
+/* Thin, quiet scrollbars */
+@utility scroll-quiet {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  &:hover {
+    scrollbar-color: rgb(24 24 27 / 0.18) transparent;
+  }
+  &::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  &:hover::-webkit-scrollbar-thumb {
+    background-color: rgb(24 24 27 / 0.18);
+  }
 }
 
-.custom-scrollbar::-webkit-scrollbar-track {
-  @apply bg-transparent;
+@utility skeleton {
+  background: linear-gradient(90deg, #f1f1f3 25%, #e8e8eb 37%, #f1f1f3 63%);
+  background-size: 400% 100%;
+  animation: var(--animate-shimmer);
 }
 
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  @apply bg-gray-300 hover:bg-gray-400 dark:bg-gray-800 dark:hover:bg-gray-700 rounded-full border-[1px] border-transparent bg-clip-content;
-}
-
-.video-card__actions {
-    display: flex;
-    flex-direction: column;
-    position: absolute;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    z-index: 10;
-    background: #f9fafb;
-    padding: 4px;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
+/* Instagram embeds come with their own margins */
+.instagram-media {
+  margin: 0 auto !important;
+  min-width: 0 !important;
 }

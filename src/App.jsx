@@ -1,36 +1,63 @@
-import React, { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import Dashboard from './pages/Dashboard';
-import Login from './pages/Login';
-import ProtectedRoute from './components/ProtectedRoute';
+import { useEffect, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { supabase } from './lib/supabase';
+import { AppProvider } from './data/AppProvider';
+import { DEMO_USER, IS_DEMO } from './data/demo';
+import { Dashboard } from './pages/Dashboard';
+import { Login } from './pages/Login';
+import { LogoMark } from './components/ui/Logo';
 
-function App() {
-  // Apply theme on initial load
+function useSession() {
+  const [state, setState] = useState({ loading: !IS_DEMO, session: null });
   useEffect(() => {
-    const theme = localStorage.getItem('theme') || 'light';
-    if (theme === 'dark') {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
+    if (IS_DEMO) return undefined;
+    supabase.auth.getSession().then(({ data }) => setState({ loading: false, session: data.session }));
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => setState({ loading: false, session }));
+    return () => subscription.unsubscribe();
   }, []);
+  return state;
+}
 
+function Splash() {
   return (
-    <Router>
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route 
-          path="/" 
-          element={
-            <ProtectedRoute>
-              <Dashboard />
-            </ProtectedRoute>
-          } 
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </Router>
+    <div className="flex h-dvh items-center justify-center bg-canvas">
+      <LogoMark size={36} className="animate-pulse" />
+    </div>
   );
 }
 
-export default App;
+export default function App() {
+  const { loading, session } = useSession();
+
+  if (IS_DEMO) {
+    return (
+      <AppProvider user={DEMO_USER}>
+        <Dashboard />
+      </AppProvider>
+    );
+  }
+
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/login" element={loading ? <Splash /> : session ? <Navigate to="/" replace /> : <Login />} />
+        <Route
+          path="*"
+          element={
+            loading ? (
+              <Splash />
+            ) : session ? (
+              <AppProvider key={session.user.id} user={session.user}>
+                <Dashboard />
+              </AppProvider>
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+      </Routes>
+    </BrowserRouter>
+  );
+}
