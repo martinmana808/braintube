@@ -1,5 +1,36 @@
 # BrainTube Forensic Logs
 
+<a name="log-20261130-v2-send-to-braintube"></a>
+## [2026-11-30] v2 Rebuild + Send to BrainTube (iOS Shortcut)
+
+**Request:** Save links from the iPhone share sheet (YouTube video / channel, Instagram post, any web page) into BrainTube through an iOS Shortcut; rebuild the app fresh, keeping the concept and layout, light theme only, no AI summaries; clicking a card opens a viewer whose next/previous move within the column it came from.
+
+**Branch:** `feature/v2-send-to-braintube` (not pushed, not deployed).
+
+**Data model**
+- `saved_items`: one row per saved thing, `source_type` youtube | web | instagram, unique per (user_id, normalized_url). YouTube-only columns are nullable.
+- `video_metadata.saved` stays the switch for YouTube videos so the feeds and counters behave as before; `saved_items` adds the video's own metadata so a saved video shows even without following its channel. The app copies older saved videos into `saved_items` on load.
+- `share_tokens` stores only the SHA-256 of `bt_…` tokens. `consume_share_token()` validates, applies a fixed-window limit (60/hour) and updates `last_used_at` atomically; executable by the service role only. Signed-in users can only update `label` and `revoked_at`.
+
+**Server** (`netlify/functions/share.js`, `retag.js`, helpers in `netlify/lib/`)
+- Auth: share token or the web app's Supabase JWT. All writes use the service role key, always filtered by the resolved user id.
+- `inspect` never writes and returns the option labels for the Shortcut menu. YouTube title via oEmbed (no quota). Saves cost 1 YouTube unit; follows 1 unit.
+- Page metadata: DNS-checked fetch (private, loopback, link-local, CGNAT blocked on every redirect hop), 8 s timeout, 2 MB cap, hostname fallback.
+- Tags: Groq `llama-3.1-8b-instant`, JSON mode, filtered to `src/config/tags.json`, time-boxed under the 10 s Netlify limit; failures leave `tags_status = pending` for `retag`.
+- Responses carry `result: ok | retry | error` so the Shortcut can decide whether to keep a queued link.
+
+**Frontend**
+- `AppProvider` keeps channels, categories, video states and saved items in per-user localStorage caches, refreshes from Supabase, and sends every write through a persistent outbox that replays when back online.
+- Viewer snapshots the column's list at open time; live state is looked up by key.
+- ESLint now runs `react/jsx-uses-vars`; the previous config reported JSX-only imports such as `motion` as unused, which is how the March change broke `VideoModal`.
+- Dev-only demo mode (`/?demo`) with fixtures for UI work without Supabase.
+
+**Verification**
+- `npm test`: 172 tests pass. `npm run lint` and `npm run build` clean.
+- Demo-mode browser run (Playwright): save, bin, unsave + undo, viewer paging limited to the opened column, `W` shortcut.
+- Local functions server without the service key answers 405 for GET and a clean 500 "not configured".
+- Not yet run: live curl suite against Supabase (needs the migration and `SUPABASE_SERVICE_ROLE_KEY`).
+
 <a name="log-20251223-ai-investigation"></a>
 ## [2025-12-23] Investigating AI Functionality
 

@@ -1,8 +1,14 @@
 # BrainTube Project Index
 
 ## Project Summary
-BrainTube is a curated YouTube experience allowing users to organize channels and leverage AI for video summaries and chat.
-**Tech Stack**: React, Vite, Tailwind CSS, Netlify Functions, Groq API (Llama 3), youtube-transcript.
+BrainTube is a calm, curated YouTube feed (Today / Past 7 days) plus a Saved column for YouTube videos, web pages and Instagram posts, including links sent from any iPhone app with the "Send to BrainTube" Shortcut.
+**Tech Stack**: React 19, Vite, Tailwind CSS 4, Radix UI, motion, Supabase (Postgres + Auth), Netlify Functions, YouTube Data API v3, Groq (llama-3.1-8b-instant, tags only).
+
+### [2026-11-30] v2 Rebuild + Send to BrainTube (iOS Shortcut) | [Technical Details](./PROJECT_log-detail.md#log-20261130-v2-send-to-braintube)
+- Rebuilt the frontend from scratch: light-only design system, same sidebar + three-column layout, full-screen viewer that pages through the column it was opened from.
+- New `saved_items` and `share_tokens` tables (migration in `supabase/migrations/`, not applied automatically); Saved now holds YouTube, web and Instagram items with notes and AI tags from a closed list.
+- New `share` and `retag` Netlify Functions (token or session auth, SSRF-safe page fetch, rate limit) and `docs/IOS_SHORTCUT.md`; 172 Vitest tests.
+- Removed AI summaries, the transcript function and the summary share page; "Add video" now saves without following the channel.
 
 ### [2026-03-12] Restore Manual Add Video & Dev Force Fetch | [Technical Details](./PROJECT_log-detail.md#log-20260312-add-video-and-force-fetch)
 - Safely relocated Add Video to existing Sidebar Add dropdown to improve accessibility across columns

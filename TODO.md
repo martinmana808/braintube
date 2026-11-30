@@ -1,28 +1,19 @@
 # TODO
-- On big video modal, you should be able to go right next left previous like a carousel. 
-- Settings and Logout does not work. Instead of seeing my google user and avatar, I see a placeholder avatar and the username 'User'
-- categorie NO CATEGORY cannot be selected if it already has a categoryu. 
-- Remove the ai chat
-- Fix the ai summary capability
-- Saved videos should have its own section (column) - But this one should only be seen when the user clicks on saved, or saves a video. 
-- Saved videos (each saved video) should have a section for notes.
-- Buttons in the video listing card should only appear on hover.
-- Shorts videos should have a SHORTS pill tag like the one YOUTUBE has.
 
-# FIX (DO NOT ACTION YET)
-- the github action that runs every 6 days and keeps thje project alive, needs to be fixed.
+## To switch on "Send to BrainTube" (v2)
+- [ ] Run `supabase/migrations/20261130000000_send_to_braintube.sql` in the Supabase SQL editor.
+- [ ] Add `SUPABASE_SERVICE_ROLE_KEY` and `GROQ_API_KEY` to Netlify (and to the local `.env` for `netlify dev`).
+- [ ] Merge `feature/v2-send-to-braintube` and deploy.
+- [ ] Settings → Share from iPhone → create a token, then build the Shortcut (docs/IOS_SHORTCUT.md).
 
+## Fix
+- [ ] The GitHub action that keeps Supabase alive (`.github/workflows/keep-alive.yml`) needs checking: it pings `channels` with the anon key and relies on any HTTP answer counting as activity.
 
-# TO CONSIDER IN THE FUTURE (DO NOT ACTION YET)
-- mejorar video modal botonera
-- mejorar video card botonera
-- Could we have a native share from youtube to braintube? (like save video to braintube)
-- Better UI
-- Proper area for saved
-- ADD VIDEO should be a different hierarchy than add category and channel. Because that is not what the app is about. But it is a good feature to have. Probably it could show up in the SAVED VIDEOS panel, at the top. 
-- Get proper color coding for VIDEO CATEGORY CHANNEL and be consistent about it
-- get proper color coding for CHAT and SUMMARY in the video modals
-
-- Full screen live view? Like instagram and seek it up? (just today and saved?)
-- Fix ai features and connection
-- Ai to create chapters in timeline
+## Later (out of scope for v2)
+- [ ] Follow websites by RSS as sources (a `sources` table next to `channels`; `saved_items` already fits).
+- [ ] Detect new YouTube uploads through the channel RSS feed (`youtube.com/feeds/videos.xml?channel_id=…`) to save API quota.
+- [ ] Restrict the YouTube API key by HTTP referrer (it ships in the browser bundle).
+- [ ] Package with Capacitor and add a native share extension (no Shortcut needed).
+- [ ] App opens with no connection at all (service worker / PWA). Today the data is offline-first, but the page itself needs a connection to load.
+- [ ] Code-split the bundle (Supabase, motion and Radix make the main chunk ~260 KB gzipped).
+- [ ] Consider moving off Supabase's free tier pausing (the keep-alive action), as its own project.

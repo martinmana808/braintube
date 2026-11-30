@@ -1,54 +1,77 @@
 # BrainTube
 
-**BrainTube** is a curated, distraction-free YouTube experience designed for learning and productivity. It allows you to build a personalized feed of high-quality channels, organize them into categories, and leverage AI to summarize and interact with video content.
+A calm, curated YouTube feed, plus everything you save from your phone.
 
-## Key Features
+You follow only the channels you choose. New uploads land in **Today** and **Past 7 days**. Anything you want to keep goes to **Saved**: YouTube videos, web pages and Instagram posts, including the ones you send from any app on your iPhone with the **Send to BrainTube** Shortcut.
 
-### 1. Curated Feed
-Your feed is organized into clean, focused columns depending on your context:
--   **Today**: See only the videos released today, keeping you up-to-date without the noise.
--   **Past 7 Days**: Catch up on recent uploads from your monitored channels.
--   **Saved Videos**: Access your "Saved for Later" library in its own dedicated, distraction-free column.
+Live: https://braintube808.netlify.app
 
-### 2. AI Intelligence
-BrainTube integrates with Groq's Llama 3 to supercharge your viewing:
--   **Quick Summary**:
-    -   **Instant Overview**: Click the **Sparkles icon** on any video card to read a concise, bulleted summary of the video without opening it.
-    -   **On-Demand Generation**: If a summary doesn't exist (gray icon), clicking it will generate one instantly.
+## What it does
 
-### 3. Organization & Focus
--   **Categories**: Group your channels (e.g., "Tech", "Science", "Music") to filter your feed.
--   **Filters**:
-    -   **Duration**: Toggle between `ALL`, `SHORT` (≤ 3 mins), and `LONG` (> 3 mins) videos.
-    -   **Search**: Instantly filter videos by title or channel name.
--   **Channel Stats**: Visual indicators in the sidebar show how many videos a channel released **Today** (green) and in the **Past 7 Days** (gray).
--   **Progress Tracking**:
-    -   **Mark as Seen**: Hide videos you've watched.
-    -   **Saved & Notes**: 
-        -   Save interesting videos to the dedicated **Saved Column** (they move out of your main feed).
-        -   Add personal **Notes** to any saved video via the video modal.
+- **Three columns.** Today, Past 7 days and Saved (show or hide Saved with the sidebar or `Shift+S`). Each feed column has an All / Unwatched switch. Videos you move to the bin stay in a collapsible Bin at the bottom of Today.
+- **Viewer.** Click any card to open it full screen. Next and previous (`←` `→`) move through the column you opened it from, frozen as it was when you opened it, so saving or binning never reshuffles what you are paging through. An *Up next* rail shows the rest of that column. Videos resume where you left off and are marked as watched when they end.
+- **Sidebar.** Search (`/`), filters for length (Short ≤ 3 min / Long) and source (YouTube / Web / Instagram), your channels with today's and this week's unwatched counts, and categories. Click a channel or a category's target icon to focus on it.
+- **Saved.** YouTube videos, web pages (title, description, image from the page) and Instagram posts (official embed). Notes, rename, AI tags from your own list, a tag filter, and Undo when you remove something.
+- **Add to BrainTube** (`N`). Paste any link or `@handle`. For a YouTube video you choose *Save video*, *Follow channel* or *Both*. Saving a video does not follow its channel.
+- **Send to BrainTube from iPhone.** An iOS Shortcut in the Share menu of every app. See [docs/IOS_SHORTCUT.md](docs/IOS_SHORTCUT.md).
+- **Offline-first.** Everything is cached on the device and shows instantly. Changes made offline are queued and sent when the connection comes back.
+- **Light theme only.**
 
-### 4. Economy & Quota Management
-BrainTube employs a "Supabase First" strategy to save on API costs:
--   **Smart Caching**: Fetches are limited to strict 1-hour slots per channel. If data is fresh, it loads from the database (free).
--   **Usage Tracking**: Monitor your daily API economies directly in the header:
-    -   **YT**: YouTube Data API units used (limit 10k/day).
-    -   **AI**: Groq tokens consumed.
+## How it works
 
-## Getting Started
+| Part | What |
+|---|---|
+| Frontend | React 19, Vite, Tailwind CSS 4, Radix UI, motion, Sonner. `src/` |
+| Data | Supabase (Postgres + Auth with Google or email link). Row Level Security on every table. |
+| Feed | YouTube Data API v3 from the browser. Each channel is refreshed at most once per hour (about 2 units per channel). |
+| Server | Netlify Functions in `netlify/functions/`: `share` (Shortcut + Add dialog) and `retag` (AI tags). |
+| AI tags | Groq `llama-3.1-8b-instant`, 1–3 tags chosen only from `src/config/tags.json` (edit that list freely). |
 
-### 1. Setup
-1.  **YouTube API Key**: You need a YouTube Data API key to fetch videos. Click your **User Profile/Avatar** at the bottom of the sidebar to access the **Settings Modal** and paste your key.
-2.  **Groq API Key**: To use AI features (Summaries), get a free API key from [console.groq.com](https://console.groq.com) and enter it in the same settings screen.
+Tables: `categories`, `channels` (each row caches its latest videos in `cached_videos`), `video_metadata` (your per-video state: watched, saved, bin, notes, custom title), `saved_items` (everything in Saved, any source) and `share_tokens` (hashes of your Shortcut tokens). The migration for the last two is in [`supabase/migrations/`](supabase/migrations/).
 
-### 2. Managing Channels
--   **Add**: Paste a Channel ID, Handle (e.g., `@Veritasium`), or URL into the "Add Channel" box.
--   **Categorize**: Click the category pill next to a channel to assign it to a category.
--   **Solo**: Click the **Eye icon** to focus on a single channel. Click the **Crossed-Eye icon** to return to the full feed.
+## Setup
 
-### 3. Watching & Interacting
--   **Summary**: Read the AI-generated summary in the "SUMMARY" tab.
--   **Quick Summary**: Look for the Sparkles icon on the video card in the main list.
+### 1. Database (once)
 
----
-*Built for the curious mind.*
+Open the Supabase SQL editor, paste the whole file `supabase/migrations/20261130000000_send_to_braintube.sql` and run it. It only adds new tables and a function; it does not change existing data. It is safe to run twice.
+
+### 2. Environment variables
+
+| Variable | Where | What for |
+|---|---|---|
+| `VITE_SUPABASE_URL` | browser + server | Supabase project URL |
+| `VITE_SUPABASE_ANON_KEY` | browser | Supabase public (anon) key |
+| `VITE_YOUTUBE_API_KEY` | browser | YouTube Data API key for the feed (can be overridden per device in Settings) |
+| `SUPABASE_SERVICE_ROLE_KEY` | **server only** | Lets the functions write for the user identified by the token. Never expose it to the browser. |
+| `YOUTUBE_API_KEY` | server only (optional) | Defaults to `VITE_YOUTUBE_API_KEY` |
+| `GROQ_API_KEY` | server only | AI tags. Without it, items are saved untagged and can be tagged later. |
+| `SUPABASE_URL` | server only (optional) | Defaults to `VITE_SUPABASE_URL` |
+
+Locally they go in `.env` (git-ignored). On Netlify: Site configuration → Environment variables. Server-only variables must **not** start with `VITE_`, or Vite would put them in the browser bundle.
+
+### 3. Run locally
+
+```bash
+npm install
+netlify dev          # app + functions on http://localhost:8888
+```
+
+`npm run dev` alone runs only the app (the Add dialog and the Shortcut endpoint need the functions). Open `http://localhost:5173/?demo` to see the UI with sample data, without signing in and without touching Supabase (dev only).
+
+### 4. iPhone Shortcut
+
+In BrainTube: **Settings → Share from iPhone → Create token**. Then build the Shortcut following [docs/IOS_SHORTCUT.md](docs/IOS_SHORTCUT.md).
+
+## Scripts
+
+```bash
+npm test                          # Vitest: link parsing, SSRF guard, tagging, share + retag handlers
+npm run lint
+npm run build
+node scripts/backup-supabase.mjs  # read-only JSON export of your tables to backups/ (needs the service role key)
+BT_TOKEN=bt_... scripts/smoke-share.sh   # curl tour of the share endpoint (BASE defaults to http://localhost:8888)
+```
+
+## Keyboard
+
+`/` search · `N` add · `Shift+S` show or hide Saved · `[` collapse sidebar · in the viewer: `←` `→` browse, `W` watched, `S` save, `Esc` close.

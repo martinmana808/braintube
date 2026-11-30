@@ -10,7 +10,8 @@ YouTube is the greatest library in history, but it is also the greatest distract
 BrainTube provides a "distraction-free" interface that sits on top of YouTube. It empowers the user to:
 - **Curate strictly**: Only see videos from channels you've explicitly chosen to follow.
 - **Categorize contextually**: Group channels by interest (e.g., "Engineering", "Stoicism", "Music Production") to enter a specific mindset without bleeding into others.
-- **Synthesize with AI**: Leverage Large Language Models to summarize long-form content, allowing for rapid knowledge acquisition and decision-making on whether a video warrants a full watch.
+- **Capture from anywhere**: Send a video, an Instagram post or any web page to BrainTube from the share menu of any app, so good things stop getting lost in other feeds.
+- **Organize with AI, quietly**: AI only files what you save under tags from your own list. No summaries, no chat: the content is the point.
 - **Protect the Economy**: Use a "database-first" caching layer to respect API limits and ensure the tool remains fast and sustainable.
 
 ## The "What"
