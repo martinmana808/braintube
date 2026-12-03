@@ -79,10 +79,12 @@ const isPublicV6 = (g) => {
   if (g.every((x) => x === 0)) return false; // ::
   if (allZeroUntil(7) && g[7] === 1) return false; // ::1
   if (allZeroUntil(5) && g[5] === 0xffff) return isPublicV4(v4FromGroups(g[6], g[7])); // ::ffff:a.b.c.d
+  if (allZeroUntil(4) && g[4] === 0xffff && g[5] === 0) return isPublicV4(v4FromGroups(g[6], g[7])); // ::ffff:0:a.b.c.d (IPv4-translated)
   if (allZeroUntil(6)) return false; // ::a.b.c.d (deprecated IPv4-compatible)
   if (g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((x) => x === 0)) {
     return isPublicV4(v4FromGroups(g[6], g[7])); // NAT64 64:ff9b::/96
   }
+  if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) return false; // 64:ff9b:1::/48 local-use NAT64 (RFC 8215)
   if (g[0] === 0x2002) return isPublicV4(v4FromGroups(g[1], g[2])); // 6to4
   if ((g[0] & 0xfe00) === 0xfc00) return false; // fc00::/7 unique local
   if ((g[0] & 0xffc0) === 0xfe80) return false; // fe80::/10 link-local

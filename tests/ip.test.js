@@ -61,3 +61,18 @@ describe('isPublicIp', () => {
     expect(isIpLiteral('example.com')).toBe(false);
   });
 });
+
+describe('isPublicIp: embedded IPv4 in rarer IPv6 forms', () => {
+  it('checks the IPv4 inside ::ffff:0:a.b.c.d (IPv4-translated)', () => {
+    expect(isPublicIp('::ffff:0:127.0.0.1')).toBe(false);
+    expect(isPublicIp('::ffff:0:10.0.0.1')).toBe(false);
+    expect(isPublicIp('::ffff:0:169.254.169.254')).toBe(false);
+    expect(isPublicIp('::ffff:0:8.8.8.8')).toBe(true);
+  });
+
+  it('blocks the local-use NAT64 prefix 64:ff9b:1::/48', () => {
+    expect(isPublicIp('64:ff9b:1::7f00:1')).toBe(false);
+    expect(isPublicIp('64:ff9b:1::808:808')).toBe(false);
+    expect(isPublicIp('64:ff9b::808:808')).toBe(true); // well-known NAT64 to a public v4 is still fine
+  });
+});
