@@ -27,7 +27,7 @@ describe('parseHtmlMeta on hostile pages', () => {
 
 describe('parseHtmlMeta still reads normal pages', () => {
   it('reads metadata after a huge inline script in <head>, within the parse limit', () => {
-    const html = `<html><head><script>${'x'.repeat(200_000)}</script><meta property="og:title" content="Late title"></head></html>`;
+    const html = `<html><head><script>${'x'.repeat(900_000)}</script><meta property="og:title" content="Late title"></head></html>`;
     expect(parseHtmlMeta(html, 'https://example.com/').title).toBe('Late title');
   });
 
@@ -36,9 +36,19 @@ describe('parseHtmlMeta still reads normal pages', () => {
     expect(parseHtmlMeta(html, 'https://example.com/').title).toBeUndefined();
   });
 
-  it('only parses <head>, so a <title> inside an SVG in the body does not win', () => {
-    const html = '<html><head><meta name="x" content="y"></head><body><svg><title>Icon</title></svg></body></html>';
-    expect(parseHtmlMeta(html, 'https://example.com/').title).toBeUndefined();
+  it('keeps positions right on pages with characters whose lowercase is longer (Turkish İ)', () => {
+    const html = `<head><meta name="keywords" content="${'İ'.repeat(40)}"><meta property="og:title" content="İstanbul rehberi"><meta property="og:description" content="Açıklama"><meta property="og:image" content="/kapak.jpg"></head>`;
+    const meta = parseHtmlMeta(html, 'https://example.com.tr/');
+    expect(meta.title).toBe('İstanbul rehberi');
+    expect(meta.description).toBe('Açıklama');
+    expect(meta.image).toBe('https://example.com.tr/kapak.jpg');
+  });
+
+  it('is not cut short by </header> or a "</head>" string inside a script', () => {
+    const html = `<head><script>document.write('<iframe></head>')</script><meta property="og:title" content="After script"></head><body><header>x</header><meta property="og:image" content="/late.png"></body>`;
+    const meta = parseHtmlMeta(html, 'https://example.com/');
+    expect(meta.title).toBe('After script');
+    expect(meta.image).toBe('https://example.com/late.png');
   });
 
   it('does not mistake <metadata> or <linkfoo> for <meta> / <link>', () => {

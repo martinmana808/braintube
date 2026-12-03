@@ -156,21 +156,22 @@ export const decodeEntities = (text) =>
     return named === undefined ? whole : named;
   });
 
-// Attribute names are capped at 64 characters: an unbounded name pattern
-// backtracks quadratically on a long run of letters with no '=' (hostile pages).
-const ATTR_RE = /([a-zA-Z_:][-a-zA-Z0-9_:.]{0,63})\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+// An attribute name starts after whitespace, a quote or '/' and is capped at 64
+// characters. Without both, a long run of letters with no '=' (hostile pages)
+// is retried from every letter, which is quadratic.
+const ATTR_RE = /(?<=[\s"'/])([a-zA-Z_:][-a-zA-Z0-9_:.]{0,63})\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
 
-// Only the start of a page is parsed: the metadata lives in <head>, and this
-// keeps the work bounded on huge or hostile pages.
-export const MAX_PARSE_CHARS = 512 * 1024;
+// Parsing is bounded to the body cap. The tag scanner below is linear, so this
+// stays fast on any input.
+export const MAX_PARSE_CHARS = 2 * 1024 * 1024;
 const MAX_TAG_CHARS = 16 * 1024;
 
-/** The part of the document worth parsing: up to </head>, at most MAX_PARSE_CHARS. */
-const headOf = (html) => {
-  const text = String(html).slice(0, MAX_PARSE_CHARS);
-  const end = text.toLowerCase().indexOf('</head');
-  return end === -1 ? text : text.slice(0, end);
-};
+/**
+ * Lowercases A-Z only. String#toLowerCase can change the length (Turkish 'İ'
+ * becomes two characters), which would shift every position found in the
+ * lowercased copy against the original text.
+ */
+const asciiLower = (text) => text.replace(/[A-Z]+/g, (run) => run.toLowerCase());
 
 /**
  * Every `<name ...>` start tag, in one linear pass (regexes like /<meta[^>]*>/
@@ -245,8 +246,8 @@ const hostLabel = (urlString) => {
  * from an HTML document. Relative URLs are resolved against `baseUrl`.
  */
 export function parseHtmlMeta(html, baseUrl) {
-  const head = headOf(html);
-  const lower = head.toLowerCase();
+  const head = String(html).slice(0, MAX_PARSE_CHARS);
+  const lower = asciiLower(head);
   const metas = {};
   for (const { tag } of startTags(head, lower, 'meta')) {
     const attrs = parseAttributes(tag);
