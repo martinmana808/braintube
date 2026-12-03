@@ -68,7 +68,7 @@ const requestOnce = (target, { lookup, signal, maxBytes, headers }) =>
     const req = transport.request(target, { method: 'GET', headers, lookup, signal }, (res) => {
       const status = res.statusCode || 0;
       if (status >= 300 && status < 400 && res.headers.location) {
-        res.resume();
+        res.destroy(); // never read a redirect's body: it can be endless
         resolve({ status, headers: res.headers, body: Buffer.alloc(0), location: res.headers.location });
         return;
       }
@@ -104,6 +104,7 @@ const requestOnce = (target, { lookup, signal, maxBytes, headers }) =>
         if (size >= maxBytes) {
           finish(true);
           res.destroy();
+          if (stream !== res) stream.destroy(); // stop decompressing too (compression bombs)
         }
       });
       stream.on('end', () => finish(false));
