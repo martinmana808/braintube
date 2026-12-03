@@ -9,7 +9,8 @@ const VERSION_MARK = "const VERSION = 'dev';";
 
 export function precacheList(bundleFileNames, publicFiles = []) {
   const built = bundleFileNames.filter((name) => !name.endsWith('.map') && name !== 'index.html' && name !== 'sw.js');
-  return ['/index.html', ...publicFiles, ...built.sort().map((name) => `/${name}`)];
+  // The page shell ('/') is cached by the worker itself, see cacheShell().
+  return [...publicFiles, ...built.sort().map((name) => `/${name}`)];
 }
 
 export function renderServiceWorker(template, urls) {

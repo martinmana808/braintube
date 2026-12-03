@@ -12,14 +12,26 @@
 const VERSION = 'dev';
 const PRECACHE = [];
 const CACHE = `braintube-${VERSION}`;
-const SHELL = '/index.html';
+const SHELL = '/';
 const NAVIGATION_TIMEOUT_MS = 3000;
+
+// The page shell, stored as a plain 200 response. If the host answers with a
+// redirect, the browser refuses to use that response for a page load, so
+// store a clean copy of the final body instead.
+async function cacheShell(cache) {
+  const response = await fetch(SHELL, { cache: 'reload' });
+  if (!response.ok) throw new Error(`Could not cache the app shell (${response.status})`);
+  const clean = response.redirected
+    ? new Response(await response.blob(), { status: 200, headers: response.headers })
+    : response;
+  await cache.put(SHELL, clean);
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
+      .then((cache) => Promise.all([cache.addAll(PRECACHE), cacheShell(cache)]))
       .then(() => self.skipWaiting()),
   );
 });

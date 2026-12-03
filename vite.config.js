@@ -9,7 +9,7 @@ import { serviceWorker } from './scripts/vite-plugin-service-worker.js'
 // The proxy below only matters if you run `npm run dev` on its own next to
 // `netlify functions:serve` (which listens on port 9999).
 export default defineConfig({
-  plugins: [react(), tailwindcss(), serviceWorker({ publicFiles: ['/braintube.svg', '/manifest.webmanifest'] })],
+  plugins: [react(), tailwindcss(), serviceWorker({ publicFiles: ['/braintube.svg'] })],
   build: {
     rollupOptions: {
       output: {
