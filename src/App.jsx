@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { supabase, supabaseConfigured } from './lib/supabase';
 import { readJSON } from './lib/storage';
 import { AppProvider } from './data/AppProvider';
 import { DEMO_USER, IS_DEMO } from './data/demo';
 import { Dashboard } from './pages/Dashboard';
-import { Login } from './pages/Login';
 import { LogoMark } from './components/ui/Logo';
 
 /**
@@ -42,6 +41,8 @@ function useSession() {
   }, []);
   return state;
 }
+
+const Login = lazy(() => import('./pages/Login').then((m) => ({ default: m.Login })));
 
 function Splash() {
   return (
@@ -84,7 +85,20 @@ export default function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/login" element={loading ? <Splash /> : session ? <Navigate to="/" replace /> : <Login />} />
+        <Route
+          path="/login"
+          element={
+            loading ? (
+              <Splash />
+            ) : session ? (
+              <Navigate to="/" replace />
+            ) : (
+              <Suspense fallback={<Splash />}>
+                <Login />
+              </Suspense>
+            )
+          }
+        />
         <Route
           path="*"
           element={
