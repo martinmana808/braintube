@@ -165,7 +165,10 @@ async function saveWebOrInstagram(ctx) {
   }
 
   const timeoutMs = Math.max(1000, Math.min(8000, ctx.remaining() - 1000));
-  const page = await ctx.deps.fetchPage(isInstagram ? link.normalizedUrl : link.url, { timeoutMs });
+  const fetched = await ctx.deps.fetchPage(isInstagram ? link.normalizedUrl : link.url, { timeoutMs });
+  // A 403/404/5xx answer is an error page ("Just a moment...", "Access denied"),
+  // not the page that was shared: fall back to the hostname instead.
+  const page = fetched?.ok ? fetched : null;
 
   let title = page?.title;
   let image = page?.image;
