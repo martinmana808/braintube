@@ -55,9 +55,12 @@ async function execute(op) {
   }
 }
 
-export function createOutbox({ storageKey, onApplied, onDropped, disabled = false }) {
+export function createOutbox({ storageKey, onApplied, onDropped, disabled = false, retryBaseMs = 15_000, retryMaxMs = 5 * 60_000 }) {
   let queue = disabled ? [] : readJSON(storageKey, []);
   let flushing = null;
+  let flushAgain = false;
+  let failures = 0;
+  let retryTimer = null;
   const listeners = new Set();
 
   const persist = () => {
@@ -65,16 +68,19 @@ export function createOutbox({ storageKey, onApplied, onDropped, disabled = fals
     listeners.forEach((fn) => fn(queue.length));
   };
 
+  const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+
+  /** Sends the queue in order. Returns 'done', 'offline' or 'failed' (head kept for a retry). */
   async function drain() {
     while (queue.length) {
-      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (isOffline()) return 'offline';
       const op = queue[0];
       const { error, result, status } = await execute(op);
-      if (error && isSupabaseNetworkError(error)) return; // keep it, retry later
+      if (error && isSupabaseNetworkError(error)) return 'failed'; // keep it, retry later
       if (error && isRetryableStatus(status) && (op.attempts || 0) + 1 < MAX_SERVER_ATTEMPTS) {
         queue = [{ ...op, attempts: (op.attempts || 0) + 1 }, ...queue.slice(1)];
         persist();
-        return; // keep it (and everything after it, in order), retry later
+        return 'failed'; // keep it (and everything after it, in order), retry later
       }
       queue = queue.slice(1);
       persist();
@@ -85,15 +91,53 @@ export function createOutbox({ storageKey, onApplied, onDropped, disabled = fals
         onApplied?.(op, result);
       }
     }
+    return 'done';
+  }
+
+  function cancelRetry() {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+
+  // While the browser thinks it's online, nothing else would wake the queue up
+  // after a failed send (no 'online' event fires), so retry with a backoff.
+  function scheduleRetry() {
+    cancelRetry();
+    failures += 1;
+    const delay = Math.min(retryBaseMs * 2 ** (failures - 1), retryMaxMs);
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      flush();
+    }, delay);
+  }
+
+  async function run() {
+    let outcome;
+    do {
+      flushAgain = false;
+      outcome = await drain();
+      // A flush asked for while this one was stopping (e.g. the connection just
+      // came back) must not be swallowed.
+    } while (flushAgain && outcome === 'offline' && !isOffline());
+    if (outcome === 'done') {
+      failures = 0;
+      cancelRetry();
+    } else if (outcome === 'failed' && !isOffline()) {
+      scheduleRetry();
+    } else {
+      cancelRetry(); // offline: the 'online' event triggers the next flush
+    }
   }
 
   function flush() {
     if (disabled) return Promise.resolve();
-    if (!flushing) {
-      flushing = drain().finally(() => {
-        flushing = null;
-      });
+    if (flushing) {
+      flushAgain = true;
+      return flushing;
     }
+    flushing = run().finally(() => {
+      flushing = null;
+    });
     return flushing;
   }
 
@@ -107,6 +151,8 @@ export function createOutbox({ storageKey, onApplied, onDropped, disabled = fals
   return {
     enqueue,
     flush,
+    /** Cancel a scheduled retry (call when the app unmounts). */
+    stop: cancelRetry,
     size: () => queue.length,
     subscribe(fn) {
       listeners.add(fn);

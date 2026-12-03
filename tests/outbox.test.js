@@ -205,6 +205,62 @@ describe('outbox', () => {
     for (const status of [undefined, 0, 200, 400, 403, 404, 409, 422]) expect(isRetryableStatus(status)).toBe(false);
   });
 
+  it('sends what was queued when a flush is asked for while the previous one is stopping', async () => {
+    navigator.onLine = false;
+    const outbox = createOutbox({ storageKey: KEY });
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
+    navigator.onLine = true; // the connection comes back before that drain settles
+    await outbox.flush();
+    expect(calls).toHaveLength(1);
+    expect(outbox.size()).toBe(0);
+  });
+
+  describe('retry timer', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+
+    it('retries a failed send by itself, with a growing delay, while the browser is online', async () => {
+      script.push(networkDown(), networkDown());
+      const outbox = createOutbox({ storageKey: KEY, retryBaseMs: 1000, retryMaxMs: 10_000 });
+      outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
+      await outbox.flush();
+      expect(calls).toHaveLength(1);
+
+      await vi.advanceTimersByTimeAsync(1000); // 1st retry after 1 s, fails again
+      expect(calls).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(1999); // 2nd retry waits 2 s
+      expect(calls).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(calls).toHaveLength(3);
+      expect(outbox.size()).toBe(0);
+
+      await vi.advanceTimersByTimeAsync(60_000); // nothing left, nothing scheduled
+      expect(calls).toHaveLength(3);
+    });
+
+    it('does not schedule retries while offline (the online event takes over)', async () => {
+      navigator.onLine = false;
+      const outbox = createOutbox({ storageKey: KEY, retryBaseMs: 1000 });
+      outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
+      await outbox.flush();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(calls).toHaveLength(0);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('stop() cancels a scheduled retry', async () => {
+      script.push(networkDown());
+      const outbox = createOutbox({ storageKey: KEY, retryBaseMs: 1000 });
+      outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
+      await outbox.flush();
+      expect(vi.getTimerCount()).toBe(1);
+      outbox.stop();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(calls).toHaveLength(1);
+      expect(outbox.size()).toBe(1);
+    });
+  });
+
   it('notifies subscribers of the queue size', async () => {
     navigator.onLine = false;
     const outbox = createOutbox({ storageKey: KEY });

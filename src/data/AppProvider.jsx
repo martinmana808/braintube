@@ -132,6 +132,19 @@ export function AppProvider({ user, children }) {
     return outbox.subscribe(setPendingWrites);
   }, [outbox]);
 
+  // Coming back to the tab (or unlocking the phone) is a good moment to send
+  // anything still queued.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') outbox.flush();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      outbox.stop();
+    };
+  }, [outbox]);
+
   // --------------------------------------------------------------- sync feed
   const syncingRef = useRef(false);
   const syncFeed = useCallback(
