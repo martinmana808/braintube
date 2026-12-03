@@ -1,0 +1,11 @@
+{
+  "name": "BrainTube",
+  "short_name": "BrainTube",
+  "description": "A calm, curated YouTube feed plus everything you save from your phone.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f4f4f5",
+  "theme_color": "#f4f4f5",
+  "icons": [{ "src": "/braintube.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

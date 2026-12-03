@@ -1,20 +1,43 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { supabase, supabaseConfigured } from './lib/supabase';
+import { readJSON } from './lib/storage';
 import { AppProvider } from './data/AppProvider';
 import { DEMO_USER, IS_DEMO } from './data/demo';
 import { Dashboard } from './pages/Dashboard';
 import { Login } from './pages/Login';
 import { LogoMark } from './components/ui/Logo';
 
+/**
+ * The session supabase-js keeps in localStorage. Opened offline more than an
+ * hour after the last visit, the access token has expired and can't be
+ * refreshed, so getSession() answers "no session" even though the user never
+ * signed out. supabase-js only deletes the stored session when it is truly
+ * invalid (or on sign out), so while it's still there we can open the app from
+ * the local cache. It refreshes itself once the connection is back.
+ */
+function storedSession() {
+  const stored = readJSON(supabase.auth.storageKey, null);
+  return stored?.user?.id ? stored : null;
+}
+
 function useSession() {
-  const [state, setState] = useState({ loading: !IS_DEMO && supabaseConfigured, session: null });
+  // Open straight from the stored session when there is one: offline, supabase-js
+  // keeps retrying the token refresh for up to ~30 s before getSession() answers.
+  // If the session turns out to be invalid it is removed and we land on Login.
+  const [state, setState] = useState(() => {
+    if (IS_DEMO || !supabaseConfigured) return { loading: false, session: null };
+    const stored = storedSession();
+    return { loading: !stored, session: stored };
+  });
   useEffect(() => {
     if (IS_DEMO || !supabaseConfigured) return undefined;
-    supabase.auth.getSession().then(({ data }) => setState({ loading: false, session: data.session }));
+    supabase.auth.getSession().then(({ data }) => setState({ loading: false, session: data.session ?? storedSession() }));
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => setState({ loading: false, session }));
+    } = supabase.auth.onAuthStateChange((event, session) =>
+      setState({ loading: false, session: event === 'SIGNED_OUT' ? null : (session ?? storedSession()) }),
+    );
     return () => subscription.unsubscribe();
   }, []);
   return state;
