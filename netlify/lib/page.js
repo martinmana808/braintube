@@ -155,7 +155,53 @@ export const decodeEntities = (text) =>
     return named === undefined ? whole : named;
   });
 
-const ATTR_RE = /([a-zA-Z_:][-a-zA-Z0-9_:.]*)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+// Attribute names are capped at 64 characters: an unbounded name pattern
+// backtracks quadratically on a long run of letters with no '=' (hostile pages).
+const ATTR_RE = /([a-zA-Z_:][-a-zA-Z0-9_:.]{0,63})\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+
+// Only the start of a page is parsed: the metadata lives in <head>, and this
+// keeps the work bounded on huge or hostile pages.
+export const MAX_PARSE_CHARS = 512 * 1024;
+const MAX_TAG_CHARS = 16 * 1024;
+
+/** The part of the document worth parsing: up to </head>, at most MAX_PARSE_CHARS. */
+const headOf = (html) => {
+  const text = String(html).slice(0, MAX_PARSE_CHARS);
+  const end = text.toLowerCase().indexOf('</head');
+  return end === -1 ? text : text.slice(0, end);
+};
+
+/**
+ * Every `<name ...>` start tag, in one linear pass (regexes like /<meta[^>]*>/
+ * rescan to the end of the text for each unclosed tag, which is quadratic).
+ */
+function startTags(html, lower, name) {
+  const open = `<${name}`;
+  const tags = [];
+  let from = 0;
+  for (;;) {
+    const start = lower.indexOf(open, from);
+    if (start === -1) break;
+    const next = lower[start + open.length];
+    if (next !== undefined && !/[\s/>]/.test(next)) {
+      from = start + open.length;
+      continue;
+    }
+    const end = lower.indexOf('>', start);
+    if (end === -1) break; // unclosed tag: nothing usable after it
+    if (end - start <= MAX_TAG_CHARS) tags.push({ tag: html.slice(start, end + 1), end: end + 1 });
+    from = end + 1;
+  }
+  return tags;
+}
+
+/** Text of the first <title>, found without backtracking. */
+function titleText(html, lower) {
+  const [first] = startTags(html, lower, 'title');
+  if (!first) return undefined;
+  const end = lower.indexOf('</title', first.end);
+  return end === -1 ? undefined : html.slice(first.end, end);
+}
 
 const parseAttributes = (tag) => {
   const attrs = {};
@@ -198,8 +244,10 @@ const hostLabel = (urlString) => {
  * from an HTML document. Relative URLs are resolved against `baseUrl`.
  */
 export function parseHtmlMeta(html, baseUrl) {
+  const head = headOf(html);
+  const lower = head.toLowerCase();
   const metas = {};
-  for (const [tag] of String(html).matchAll(/<meta\b[^>]*>/gi)) {
+  for (const { tag } of startTags(head, lower, 'meta')) {
     const attrs = parseAttributes(tag);
     const key = (attrs.property || attrs.name || attrs.itemprop || '').toLowerCase();
     if (key && attrs.content !== undefined && metas[key] === undefined) metas[key] = attrs.content;
@@ -207,7 +255,7 @@ export function parseHtmlMeta(html, baseUrl) {
 
   let favicon;
   let canonicalUrl;
-  for (const [tag] of String(html).matchAll(/<link\b[^>]*>/gi)) {
+  for (const { tag } of startTags(head, lower, 'link')) {
     const attrs = parseAttributes(tag);
     const rel = (attrs.rel || '').toLowerCase().split(/\s+/);
     if (!canonicalUrl && rel.includes('canonical')) canonicalUrl = resolveHttpUrl(attrs.href, baseUrl);
@@ -215,7 +263,7 @@ export function parseHtmlMeta(html, baseUrl) {
     if (!favicon && rel.includes('apple-touch-icon')) favicon = resolveHttpUrl(attrs.href, baseUrl);
   }
 
-  const titleTag = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(String(html));
+  const rawTitle = titleText(head, lower);
   const host = hostLabel(baseUrl);
   let origin;
   try {
@@ -225,7 +273,7 @@ export function parseHtmlMeta(html, baseUrl) {
   }
 
   return {
-    title: clean(metas['og:title'] || metas['twitter:title'] || (titleTag ? decodeEntities(titleTag[1]) : undefined), 300),
+    title: clean(metas['og:title'] || metas['twitter:title'] || (rawTitle !== undefined ? decodeEntities(rawTitle) : undefined), 300),
     description: clean(metas['og:description'] || metas['twitter:description'] || metas.description, 1000),
     image: resolveHttpUrl(
       metas['og:image:secure_url'] || metas['og:image'] || metas['og:image:url'] || metas['twitter:image'] || metas['twitter:image:src'],
