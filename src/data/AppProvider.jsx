@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { startOfDay } from 'date-fns';
 import { toast } from 'sonner';
-import { supabase } from '../lib/supabase';
+import { forgetStoredSession, supabase } from '../lib/supabase';
 import { LEGACY_KEYS, readJSON, userKey, writeJSON } from '../lib/storage';
 import { createOutbox } from '../lib/outbox';
 import { createDebouncedWriter } from '../lib/debouncedWriter';
@@ -148,6 +148,7 @@ export function AppProvider({ user, children }) {
   // Coming back to the tab (or unlocking the phone) is a good moment to send
   // anything still queued.
   useEffect(() => {
+    outbox.start();
     const onVisible = () => {
       if (document.visibilityState === 'visible') outbox.flush();
     };
@@ -274,6 +275,12 @@ export function AppProvider({ user, children }) {
 
   const refresh = useCallback(async () => {
     if (demo || !navigator.onLine) return;
+    // Opened from the stored session while its token can't be refreshed: reads
+    // would run as anon and come back empty, wiping the local cache. Wait.
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session) return;
     await outbox.flush();
     const changesBefore = outbox.changeCount();
     const [cats, chans, states, items] = await Promise.all([
@@ -620,7 +627,12 @@ export function AppProvider({ user, children }) {
 
   const signOut = useCallback(async () => {
     if (demo) return;
-    await supabase.auth.signOut();
+    const { error } = navigator.onLine ? await supabase.auth.signOut() : { error: new Error('offline') };
+    if (error) {
+      // Couldn't reach the auth server: sign out on this device.
+      forgetStoredSession();
+      window.location.assign('/login');
+    }
   }, [demo]);
 
   // ------------------------------------------------------------- derivations

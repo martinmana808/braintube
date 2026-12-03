@@ -15,3 +15,19 @@ export const supabase = supabaseConfigured
   : createClient('http://supabase.invalid', 'not-configured', {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
+
+/**
+ * Sign out on this device only. supabase-js keeps the session when it can't
+ * reach the auth server (offline, or an expired token it can't refresh), so
+ * "Sign out" would silently do nothing. The server session simply expires.
+ */
+export function forgetStoredSession() {
+  const key = supabase.auth.storageKey;
+  for (const suffix of ['', '-code-verifier', '-user']) {
+    try {
+      localStorage.removeItem(`${key}${suffix}`);
+    } catch {
+      // storage unavailable
+    }
+  }
+}

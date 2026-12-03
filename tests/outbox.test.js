@@ -21,8 +21,10 @@ function builder(entry) {
   return chain;
 }
 
+const auth = { signedIn: true };
 vi.mock('../src/lib/supabase.js', () => ({
   supabase: {
+    auth: { getSession: async () => ({ data: { session: auth.signedIn ? { access_token: 't' } : null } }) },
     from: (table) => ({
       upsert: (values, options) => builder({ kind: 'upsert', table, values, options, match: {} }),
       update: (values) => builder({ kind: 'update', table, values, match: {} }),
@@ -37,7 +39,7 @@ vi.mock('../src/lib/api.js', async (importOriginal) => {
   return { ...actual, shareLink: (...args) => shareLink(...args) };
 });
 
-const { createOutbox, MAX_SERVER_ATTEMPTS, isRetryableStatus } = await import('../src/lib/outbox.js');
+const { createOutbox, MAX_SERVER_ATTEMPTS, MIN_RETRY_SPAN_MS, isRetryableStatus } = await import('../src/lib/outbox.js');
 const { ApiError } = await import('../src/lib/api.js');
 
 function memoryStorage() {
@@ -55,6 +57,7 @@ const stored = () => JSON.parse(localStorage.getItem(KEY) || '[]');
 const networkDown = () => ({ error: { message: 'TypeError: Failed to fetch', code: '' }, status: 0 });
 
 beforeEach(() => {
+  auth.signedIn = true;
   calls.length = 0;
   script.length = 0;
   shareLink.mockReset();
@@ -189,14 +192,78 @@ describe('outbox', () => {
     expect(outbox.size()).toBe(0);
   });
 
-  it('gives up on a change after repeated server errors so the queue never sticks', async () => {
-    for (let i = 0; i < MAX_SERVER_ATTEMPTS; i += 1) script.push({ error: { message: 'boom' }, status: 500 });
+  it('keeps retrying through a short outage, however many flushes happen', async () => {
+    for (let i = 0; i < 30; i += 1) script.push({ error: { message: 'busy' }, status: 503 });
     const onDropped = vi.fn();
-    const outbox = createOutbox({ storageKey: KEY, onDropped });
+    let clock = 0;
+    const outbox = createOutbox({ storageKey: KEY, onDropped, now: () => clock });
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
+    for (let i = 0; i < 25; i += 1) {
+      clock += 60_000; // taps, tab switches and reloads over 25 minutes
+      await outbox.flush();
+    }
+    expect(onDropped).not.toHaveBeenCalled();
+    expect(outbox.size()).toBe(1);
+  });
+
+  it('gives up on a change only after many failures over a long time, so the queue never sticks', async () => {
+    for (let i = 0; i < MAX_SERVER_ATTEMPTS + 1; i += 1) script.push({ error: { message: 'boom' }, status: 500 });
+    const onDropped = vi.fn();
+    let clock = 0;
+    const outbox = createOutbox({ storageKey: KEY, onDropped, now: () => clock });
     outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
     for (let i = 0; i < MAX_SERVER_ATTEMPTS; i += 1) await outbox.flush();
-    expect(calls).toHaveLength(MAX_SERVER_ATTEMPTS);
+    expect(onDropped).not.toHaveBeenCalled(); // many tries, but not for long enough
+    clock = MIN_RETRY_SPAN_MS;
+    await outbox.flush();
     expect(onDropped).toHaveBeenCalledTimes(1);
+    expect(outbox.size()).toBe(0);
+  });
+
+  it('waits without a live session instead of writing as anon (and does not count it as a failure)', async () => {
+    auth.signedIn = false;
+    const outbox = createOutbox({ storageKey: KEY });
+    outbox.enqueue({ type: 'delete', table: 'saved_items', match: { id: 'x', user_id: 'u' } });
+    await outbox.flush();
+    expect(calls).toHaveLength(0);
+    expect(outbox.size()).toBe(1);
+    expect(stored()[0].attempts).toBeUndefined();
+
+    auth.signedIn = true;
+    await outbox.flush();
+    expect(calls).toHaveLength(1);
+    expect(outbox.size()).toBe(0);
+  });
+
+  it('keeps a queued share when the session is missing, without counting it as a failure', async () => {
+    shareLink.mockRejectedValueOnce(new ApiError('You are signed out. Sign in again.', 401, { code: 'NO_SESSION' }));
+    shareLink.mockResolvedValueOnce({ ok: true, item: { id: 'i1' } });
+    const outbox = createOutbox({ storageKey: KEY });
+    outbox.enqueue({ type: 'share', input: 'https://example.com/a', action: 'save_item' });
+    await outbox.flush();
+    expect(outbox.size()).toBe(1);
+    expect(stored()[0].attempts).toBeUndefined();
+    await outbox.flush();
+    expect(outbox.size()).toBe(0);
+  });
+
+  it('stop() halts a flush in progress before the next operation; start() resumes', async () => {
+    const outbox = createOutbox({ storageKey: KEY });
+    navigator.onLine = false;
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'b' } });
+    await outbox.flush();
+    navigator.onLine = true;
+    const running = outbox.flush();
+    outbox.stop(); // the app unmounts (sign out) while the first request is in flight
+    await running;
+    expect(calls.length).toBeLessThanOrEqual(1);
+    expect(outbox.size()).toBeGreaterThanOrEqual(1);
+    await outbox.flush(); // stopped: does nothing
+    expect(calls.length).toBeLessThanOrEqual(1);
+
+    outbox.start();
+    await outbox.flush();
     expect(outbox.size()).toBe(0);
   });
 

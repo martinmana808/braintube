@@ -17,8 +17,20 @@ function isSupabaseNetworkError(error) {
   return isNetworkError(error) || /failed to fetch|networkerror|load failed|fetch failed/i.test(error.message || '');
 }
 
-/** How many times an operation is retried after server trouble before it's dropped. */
+/**
+ * After server trouble an operation is kept and retried. It's only dropped once
+ * it has failed MAX_SERVER_ATTEMPTS times AND kept failing for MIN_RETRY_SPAN_MS,
+ * so a short outage (with many flushes from taps, tab switches and reloads)
+ * never costs an entry, but one change the server keeps refusing can't hold
+ * the queue forever.
+ */
 export const MAX_SERVER_ATTEMPTS = 8;
+export const MIN_RETRY_SPAN_MS = 6 * 60 * 60_000;
+
+const hasLiveSession = async () => {
+  const { data } = await supabase.auth.getSession();
+  return Boolean(data?.session);
+};
 
 /** Server answers worth retrying: an expired session, timeouts, rate limits and 5xx. */
 export function isRetryableStatus(status) {
@@ -55,13 +67,24 @@ async function execute(op) {
   }
 }
 
-export function createOutbox({ storageKey, onApplied, onDropped, disabled = false, retryBaseMs = 15_000, retryMaxMs = 5 * 60_000 }) {
+export function createOutbox({
+  storageKey,
+  onApplied,
+  onDropped,
+  disabled = false,
+  retryBaseMs = 15_000,
+  retryMaxMs = 5 * 60_000,
+  minRetrySpanMs = MIN_RETRY_SPAN_MS,
+  hasSession = hasLiveSession,
+  now = Date.now,
+}) {
   let queue = disabled ? [] : readJSON(storageKey, []);
   let flushing = null;
   let flushAgain = false;
   let failures = 0;
   let retryTimer = null;
   let changes = 0; // every enqueue bumps this, so readers can tell if anything changed meanwhile
+  let stopped = false; // set when the app unmounts (sign out, user switch)
   const listeners = new Set();
 
   const persist = () => {
@@ -71,17 +94,27 @@ export function createOutbox({ storageKey, onApplied, onDropped, disabled = fals
 
   const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
-  /** Sends the queue in order. Returns 'done', 'offline' or 'failed' (head kept for a retry). */
+  /** Sends the queue in order. Returns 'done', 'offline', 'stopped' or 'failed' (head kept for a retry). */
   async function drain() {
     while (queue.length) {
+      if (stopped) return 'stopped';
       if (isOffline()) return 'offline';
+      // Without a live session, requests would go out with the anon key: updates
+      // and deletes would match 0 rows and look "done". Wait instead.
+      if (!(await hasSession())) return 'failed';
+      if (stopped) return 'stopped';
       const op = queue[0];
       const { error, result, status } = await execute(op);
       if (error && isSupabaseNetworkError(error)) return 'failed'; // keep it, retry later
-      if (error && isRetryableStatus(status) && (op.attempts || 0) + 1 < MAX_SERVER_ATTEMPTS) {
-        queue = [{ ...op, attempts: (op.attempts || 0) + 1 }, ...queue.slice(1)];
-        persist();
-        return 'failed'; // keep it (and everything after it, in order), retry later
+      if (error?.code === 'NO_SESSION') return 'failed'; // signed out mid-way: not the server's fault
+      if (error && isRetryableStatus(status)) {
+        const attempts = (op.attempts || 0) + 1;
+        const firstFailedAt = op.firstFailedAt ?? now();
+        if (attempts < MAX_SERVER_ATTEMPTS || now() - firstFailedAt < minRetrySpanMs) {
+          queue = [{ ...op, attempts, firstFailedAt }, ...queue.slice(1)];
+          persist();
+          return 'failed'; // keep it (and everything after it, in order), retry later
+        }
       }
       queue = queue.slice(1);
       persist();
@@ -123,7 +156,7 @@ export function createOutbox({ storageKey, onApplied, onDropped, disabled = fals
     if (outcome === 'done') {
       failures = 0;
       cancelRetry();
-    } else if (outcome === 'failed' && !isOffline()) {
+    } else if (outcome === 'failed' && !isOffline() && !stopped) {
       scheduleRetry();
     } else {
       cancelRetry(); // offline: the 'online' event triggers the next flush
@@ -131,7 +164,7 @@ export function createOutbox({ storageKey, onApplied, onDropped, disabled = fals
   }
 
   function flush() {
-    if (disabled) return Promise.resolve();
+    if (disabled || stopped) return Promise.resolve();
     if (flushing) {
       flushAgain = true;
       return flushing;
@@ -153,8 +186,15 @@ export function createOutbox({ storageKey, onApplied, onDropped, disabled = fals
   return {
     enqueue,
     flush,
-    /** Cancel a scheduled retry (call when the app unmounts). */
-    stop: cancelRetry,
+    /** Stop sending (also mid-flush) and cancel a scheduled retry. Call when the app unmounts. */
+    stop() {
+      stopped = true;
+      cancelRetry();
+    },
+    /** Undo stop() (React StrictMode mounts, unmounts and mounts again). */
+    start() {
+      stopped = false;
+    },
     size: () => queue.length,
     /** Number of changes queued since the app started (only goes up). */
     changeCount: () => changes,

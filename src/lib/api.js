@@ -6,6 +6,7 @@ export class ApiError extends Error {
     this.name = 'ApiError';
     this.status = status;
     this.data = data;
+    this.code = data?.code;
   }
 }
 
@@ -14,7 +15,7 @@ async function post(path, body) {
   const {
     data: { session },
   } = await supabase.auth.getSession();
-  if (!session) throw new ApiError('You are signed out. Sign in again.', 401);
+  if (!session) throw new ApiError('You are signed out. Sign in again.', 401, { code: 'NO_SESSION' });
 
   const response = await fetch(`/.netlify/functions/${path}`, {
     method: 'POST',
