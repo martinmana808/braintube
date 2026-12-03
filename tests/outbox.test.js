@@ -37,7 +37,7 @@ vi.mock('../src/lib/api.js', async (importOriginal) => {
   return { ...actual, shareLink: (...args) => shareLink(...args) };
 });
 
-const { createOutbox } = await import('../src/lib/outbox.js');
+const { createOutbox, MAX_SERVER_ATTEMPTS, isRetryableStatus } = await import('../src/lib/outbox.js');
 const { ApiError } = await import('../src/lib/api.js');
 
 function memoryStorage() {
@@ -155,6 +155,54 @@ describe('outbox', () => {
     await outbox.flush();
     expect(onDropped).toHaveBeenCalledTimes(1);
     expect(outbox.size()).toBe(0);
+  });
+
+  it('keeps a change when the server has a hiccup (5xx) and sends it on the next try', async () => {
+    script.push({ error: { message: 'upstream timeout', code: 'PGRST003' }, status: 503 });
+    const onDropped = vi.fn();
+    const outbox = createOutbox({ storageKey: KEY, onDropped });
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'b' } });
+    await outbox.flush();
+    expect(onDropped).not.toHaveBeenCalled();
+    expect(outbox.size()).toBe(2);
+    expect(stored()[0].attempts).toBe(1);
+
+    await outbox.flush();
+    expect(calls.map((c) => c.values.video_id)).toEqual(['a', 'a', 'b']);
+    expect(outbox.size()).toBe(0);
+  });
+
+  it('keeps a queued share when the share function fails with a 5xx (never lose an entry)', async () => {
+    shareLink.mockRejectedValueOnce(new ApiError('Request failed (502)', 502));
+    shareLink.mockResolvedValueOnce({ ok: true, item: { id: 'i1' } });
+    const onDropped = vi.fn();
+    const onApplied = vi.fn();
+    const outbox = createOutbox({ storageKey: KEY, onDropped, onApplied });
+    outbox.enqueue({ type: 'share', input: 'https://example.com/a', action: 'save_item' });
+    await outbox.flush();
+    expect(onDropped).not.toHaveBeenCalled();
+    expect(outbox.size()).toBe(1);
+
+    await outbox.flush();
+    expect(onApplied).toHaveBeenCalledTimes(1);
+    expect(outbox.size()).toBe(0);
+  });
+
+  it('gives up on a change after repeated server errors so the queue never sticks', async () => {
+    for (let i = 0; i < MAX_SERVER_ATTEMPTS; i += 1) script.push({ error: { message: 'boom' }, status: 500 });
+    const onDropped = vi.fn();
+    const outbox = createOutbox({ storageKey: KEY, onDropped });
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
+    for (let i = 0; i < MAX_SERVER_ATTEMPTS; i += 1) await outbox.flush();
+    expect(calls).toHaveLength(MAX_SERVER_ATTEMPTS);
+    expect(onDropped).toHaveBeenCalledTimes(1);
+    expect(outbox.size()).toBe(0);
+  });
+
+  it('treats session, timeout, rate-limit and 5xx answers as retryable, and nothing else', () => {
+    for (const status of [401, 408, 429, 500, 502, 503, 504, 540]) expect(isRetryableStatus(status)).toBe(true);
+    for (const status of [undefined, 0, 200, 400, 403, 404, 409, 422]) expect(isRetryableStatus(status)).toBe(false);
   });
 
   it('notifies subscribers of the queue size', async () => {

@@ -3,8 +3,10 @@
 // Every change the app makes (mark watched, save, notes, remove...) is applied to
 // local state right away and pushed here. The queue is persisted in localStorage
 // and flushed to Supabase in order. If the network is down, the queue waits and
-// retries when the browser comes back online. Errors that are not network errors
-// (e.g. a constraint violation) drop the operation so the queue never gets stuck.
+// retries when the browser comes back online. Server trouble (5xx, rate limits,
+// timeouts, an expired session) keeps the operation and retries it a few times.
+// Errors the server will never accept (e.g. a constraint violation) drop the
+// operation so the queue never gets stuck.
 
 import { supabase } from './supabase';
 import { readJSON, writeJSON } from './storage';
@@ -15,6 +17,14 @@ function isSupabaseNetworkError(error) {
   return isNetworkError(error) || /failed to fetch|networkerror|load failed|fetch failed/i.test(error.message || '');
 }
 
+/** How many times an operation is retried after server trouble before it's dropped. */
+export const MAX_SERVER_ATTEMPTS = 8;
+
+/** Server answers worth retrying: an expired session, timeouts, rate limits and 5xx. */
+export function isRetryableStatus(status) {
+  return status === 401 || status === 408 || status === 429 || (status >= 500 && status < 600);
+}
+
 function applyMatch(query, match = {}) {
   let q = query;
   for (const [column, value] of Object.entries(match)) q = q.eq(column, value);
@@ -23,27 +33,21 @@ function applyMatch(query, match = {}) {
 
 async function execute(op) {
   switch (op.type) {
-    case 'upsert': {
-      const { error } = await supabase.from(op.table).upsert(op.values, {
+    case 'upsert':
+      return supabase.from(op.table).upsert(op.values, {
         onConflict: op.onConflict,
         ignoreDuplicates: Boolean(op.ignoreDuplicates),
       });
-      return { error };
-    }
-    case 'update': {
-      const { error } = await applyMatch(supabase.from(op.table).update(op.values), op.match);
-      return { error };
-    }
-    case 'delete': {
-      const { error } = await applyMatch(supabase.from(op.table).delete(), op.match);
-      return { error };
-    }
+    case 'update':
+      return applyMatch(supabase.from(op.table).update(op.values), op.match);
+    case 'delete':
+      return applyMatch(supabase.from(op.table).delete(), op.match);
     case 'share': {
       try {
         const result = await shareLink({ input: op.input, action: op.action, note: op.note });
         return { result };
       } catch (error) {
-        return { error };
+        return { error, status: error.status };
       }
     }
     default:
@@ -65,8 +69,13 @@ export function createOutbox({ storageKey, onApplied, onDropped, disabled = fals
     while (queue.length) {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       const op = queue[0];
-      const { error, result } = await execute(op);
+      const { error, result, status } = await execute(op);
       if (error && isSupabaseNetworkError(error)) return; // keep it, retry later
+      if (error && isRetryableStatus(status) && (op.attempts || 0) + 1 < MAX_SERVER_ATTEMPTS) {
+        queue = [{ ...op, attempts: (op.attempts || 0) + 1 }, ...queue.slice(1)];
+        persist();
+        return; // keep it (and everything after it, in order), retry later
+      }
       queue = queue.slice(1);
       persist();
       if (error) {
