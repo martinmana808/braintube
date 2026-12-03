@@ -1,0 +1,181 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// ---------------------------------------------------------------- fakes
+// A scripted Supabase client: every call records what it was asked and resolves
+// with the next scripted result ({ error, status }), default success.
+const calls = [];
+const script = [];
+const nextResult = () => script.shift() ?? { error: null, status: 200 };
+
+function builder(entry) {
+  const chain = {
+    eq(column, value) {
+      entry.match[column] = value;
+      return chain;
+    },
+    then(resolve, reject) {
+      calls.push(entry);
+      return Promise.resolve(nextResult()).then(resolve, reject);
+    },
+  };
+  return chain;
+}
+
+vi.mock('../src/lib/supabase.js', () => ({
+  supabase: {
+    from: (table) => ({
+      upsert: (values, options) => builder({ kind: 'upsert', table, values, options, match: {} }),
+      update: (values) => builder({ kind: 'update', table, values, match: {} }),
+      delete: () => builder({ kind: 'delete', table, match: {} }),
+    }),
+  },
+}));
+
+const shareLink = vi.fn();
+vi.mock('../src/lib/api.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, shareLink: (...args) => shareLink(...args) };
+});
+
+const { createOutbox } = await import('../src/lib/outbox.js');
+const { ApiError } = await import('../src/lib/api.js');
+
+function memoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+    clear: () => map.clear(),
+  };
+}
+
+const KEY = 'bt:v2:user:outbox';
+const stored = () => JSON.parse(localStorage.getItem(KEY) || '[]');
+const networkDown = () => ({ error: { message: 'TypeError: Failed to fetch', code: '' }, status: 0 });
+
+beforeEach(() => {
+  calls.length = 0;
+  script.length = 0;
+  shareLink.mockReset();
+  vi.stubGlobal('localStorage', memoryStorage());
+  vi.stubGlobal('navigator', { onLine: true });
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+// ---------------------------------------------------------------- tests
+describe('outbox', () => {
+  it('sends operations to Supabase in the order they were made', async () => {
+    const outbox = createOutbox({ storageKey: KEY });
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a', seen: true } });
+    outbox.enqueue({ type: 'update', table: 'saved_items', values: { note: 'hi' }, match: { id: 1, user_id: 'u' } });
+    outbox.enqueue({ type: 'delete', table: 'channels', match: { id: 'c', user_id: 'u' } });
+    await outbox.flush();
+
+    expect(calls.map((c) => `${c.kind}:${c.table}`)).toEqual(['upsert:video_metadata', 'update:saved_items', 'delete:channels']);
+    expect(calls[1].match).toEqual({ id: 1, user_id: 'u' });
+    expect(calls[2].match).toEqual({ id: 'c', user_id: 'u' });
+    expect(outbox.size()).toBe(0);
+    expect(stored()).toEqual([]);
+  });
+
+  it('persists the queue so a reload picks it up', async () => {
+    navigator.onLine = false;
+    const first = createOutbox({ storageKey: KEY });
+    first.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
+    expect(stored()).toHaveLength(1);
+
+    navigator.onLine = true;
+    const second = createOutbox({ storageKey: KEY });
+    expect(second.size()).toBe(1);
+    await second.flush();
+    expect(calls).toHaveLength(1);
+    expect(second.size()).toBe(0);
+  });
+
+  it('holds everything while the browser is offline', async () => {
+    navigator.onLine = false;
+    const outbox = createOutbox({ storageKey: KEY });
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
+    await outbox.flush();
+    expect(calls).toHaveLength(0);
+    expect(outbox.size()).toBe(1);
+  });
+
+  it('keeps an operation that failed on the network and retries it later', async () => {
+    script.push(networkDown());
+    const outbox = createOutbox({ storageKey: KEY });
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'b' } });
+    await outbox.flush();
+    expect(calls).toHaveLength(1); // stopped at the head, order kept
+    expect(outbox.size()).toBe(2);
+
+    await outbox.flush();
+    expect(calls.map((c) => c.values.video_id)).toEqual(['a', 'a', 'b']);
+    expect(outbox.size()).toBe(0);
+  });
+
+  it('drops an operation the server rejects for good, reports it, and carries on', async () => {
+    script.push({ error: { message: 'violates check constraint', code: '23514' }, status: 400 });
+    const onDropped = vi.fn();
+    const onApplied = vi.fn();
+    const outbox = createOutbox({ storageKey: KEY, onDropped, onApplied });
+    outbox.enqueue({ type: 'upsert', table: 'saved_items', values: { id: 'bad' } });
+    outbox.enqueue({ type: 'upsert', table: 'saved_items', values: { id: 'good' } });
+    await outbox.flush();
+
+    expect(onDropped).toHaveBeenCalledTimes(1);
+    expect(onDropped.mock.calls[0][0].values.id).toBe('bad');
+    expect(onApplied).toHaveBeenCalledTimes(1);
+    expect(outbox.size()).toBe(0);
+  });
+
+  it('sends queued shares through the share endpoint and hands back the result', async () => {
+    shareLink.mockResolvedValue({ ok: true, item: { id: 'i1' }, message: 'Saved' });
+    const onApplied = vi.fn();
+    const outbox = createOutbox({ storageKey: KEY, onApplied });
+    outbox.enqueue({ type: 'share', input: 'https://example.com', action: 'save_item', note: 'n' });
+    await outbox.flush();
+
+    expect(shareLink).toHaveBeenCalledWith({ input: 'https://example.com', action: 'save_item', note: 'n' });
+    expect(onApplied.mock.calls[0][1]).toEqual({ ok: true, item: { id: 'i1' }, message: 'Saved' });
+  });
+
+  it('drops a share the server refuses (bad link)', async () => {
+    shareLink.mockRejectedValue(new ApiError('That is not a link', 400));
+    const onDropped = vi.fn();
+    const outbox = createOutbox({ storageKey: KEY, onDropped });
+    outbox.enqueue({ type: 'share', input: 'nonsense', action: 'save_item' });
+    await outbox.flush();
+    expect(onDropped).toHaveBeenCalledTimes(1);
+    expect(outbox.size()).toBe(0);
+  });
+
+  it('notifies subscribers of the queue size', async () => {
+    navigator.onLine = false;
+    const outbox = createOutbox({ storageKey: KEY });
+    const sizes = [];
+    outbox.subscribe((n) => sizes.push(n));
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'b' } });
+    await outbox.flush(); // settles while offline
+    navigator.onLine = true;
+    await outbox.flush();
+    expect(sizes).toEqual([1, 2, 1, 0]);
+  });
+
+  it('does nothing when disabled (demo)', async () => {
+    const outbox = createOutbox({ storageKey: KEY, disabled: true });
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
+    await outbox.flush();
+    expect(calls).toHaveLength(0);
+    expect(outbox.size()).toBe(0);
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+});
