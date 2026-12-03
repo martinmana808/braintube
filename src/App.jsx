@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { supabase, supabaseConfigured } from './lib/supabase';
 import { readJSON } from './lib/storage';
+import { importWithReload } from './lib/importWithReload';
 import { AppProvider } from './data/AppProvider';
 import { DEMO_USER, IS_DEMO } from './data/demo';
 import { Dashboard } from './pages/Dashboard';
@@ -42,7 +43,7 @@ function useSession() {
   return state;
 }
 
-const Login = lazy(() => import('./pages/Login').then((m) => ({ default: m.Login })));
+const Login = lazy(() => importWithReload(() => import('./pages/Login')).then((m) => ({ default: m.Login })));
 
 function Splash() {
   return (

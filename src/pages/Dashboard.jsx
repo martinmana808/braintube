@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { Dialog } from 'radix-ui';
 import { BookmarkCheck, CalendarDays, CloudOff, Menu as MenuIcon, Plus, SearchX, Smartphone, Sun, TriangleAlert, X, Youtube } from 'lucide-react';
 import { cn } from '../lib/cn';
+import { importWithReload } from '../lib/importWithReload';
 import { readJSON, writeJSON } from '../lib/storage';
 import { useApp } from '../data/AppProvider';
 import { Sidebar } from '../components/sidebar/Sidebar';
@@ -12,10 +13,10 @@ import { LogoMark, Wordmark } from '../components/ui/Logo';
 
 // Loaded on first use, to keep the first load small (the service worker caches
 // these chunks too, so they still open offline).
-const Viewer = lazy(() => import('../components/viewer/Viewer').then((m) => ({ default: m.Viewer })));
-const AddDialog = lazy(() => import('../components/dialogs/AddDialog').then((m) => ({ default: m.AddDialog })));
-const CategoryDialog = lazy(() => import('../components/dialogs/CategoryDialog').then((m) => ({ default: m.CategoryDialog })));
-const SettingsDialog = lazy(() => import('../components/dialogs/SettingsDialog').then((m) => ({ default: m.SettingsDialog })));
+const Viewer = lazy(() => importWithReload(() => import('../components/viewer/Viewer')).then((m) => ({ default: m.Viewer })));
+const AddDialog = lazy(() => importWithReload(() => import('../components/dialogs/AddDialog')).then((m) => ({ default: m.AddDialog })));
+const CategoryDialog = lazy(() => importWithReload(() => import('../components/dialogs/CategoryDialog')).then((m) => ({ default: m.CategoryDialog })));
+const SettingsDialog = lazy(() => importWithReload(() => import('../components/dialogs/SettingsDialog')).then((m) => ({ default: m.SettingsDialog })));
 
 /** True from the first time `open` is true: mount a lazy dialog then, and keep it for its closing animation. */
 function useOpenedOnce(open) {
