@@ -61,6 +61,7 @@ export function createOutbox({ storageKey, onApplied, onDropped, disabled = fals
   let flushAgain = false;
   let failures = 0;
   let retryTimer = null;
+  let changes = 0; // every enqueue bumps this, so readers can tell if anything changed meanwhile
   const listeners = new Set();
 
   const persist = () => {
@@ -143,6 +144,7 @@ export function createOutbox({ storageKey, onApplied, onDropped, disabled = fals
 
   function enqueue(op) {
     if (disabled) return;
+    changes += 1;
     queue = [...queue, { id: crypto.randomUUID(), at: Date.now(), ...op }];
     persist();
     flush();
@@ -154,6 +156,8 @@ export function createOutbox({ storageKey, onApplied, onDropped, disabled = fals
     /** Cancel a scheduled retry (call when the app unmounts). */
     stop: cancelRetry,
     size: () => queue.length,
+    /** Number of changes queued since the app started (only goes up). */
+    changeCount: () => changes,
     subscribe(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);

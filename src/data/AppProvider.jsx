@@ -275,6 +275,7 @@ export function AppProvider({ user, children }) {
   const refresh = useCallback(async () => {
     if (demo || !navigator.onLine) return;
     await outbox.flush();
+    const changesBefore = outbox.changeCount();
     const [cats, chans, states, items] = await Promise.all([
       supabase.from('categories').select('*').order('name'),
       supabase.from('channels').select('*'),
@@ -283,11 +284,13 @@ export function AppProvider({ user, children }) {
     ]);
     if ([cats, chans, states].some((r) => r.error && isNetworkError(r.error))) return;
 
-    const clean = outbox.size() === 0; // don't overwrite changes still waiting to be sent
-    if (!cats.error) updateCategories(cats.data || []);
-    else console.error('[refresh] categories', cats.error);
-    if (!chans.error) updateChannels((chans.data || []).map(mapChannelRow));
-    else console.error('[refresh] channels', chans.error);
+    // Don't overwrite local changes still waiting to be sent, or made while this
+    // pull was in flight (the server answer predates them).
+    const clean = outbox.size() === 0 && outbox.changeCount() === changesBefore;
+    if (!cats.error && clean) updateCategories(cats.data || []);
+    else if (cats.error) console.error('[refresh] categories', cats.error);
+    if (!chans.error && clean) updateChannels((chans.data || []).map(mapChannelRow));
+    else if (chans.error) console.error('[refresh] channels', chans.error);
     if (!states.error && clean) updateVideoStates(mapVideoStateRows(states.data || []));
     else if (states.error) console.error('[refresh] video_metadata', states.error);
 

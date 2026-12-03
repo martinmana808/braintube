@@ -274,6 +274,17 @@ describe('outbox', () => {
     expect(sizes).toEqual([1, 2, 1, 0]);
   });
 
+  it('counts every change queued, even after it has been sent', async () => {
+    const outbox = createOutbox({ storageKey: KEY });
+    expect(outbox.changeCount()).toBe(0);
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
+    await outbox.flush();
+    outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'b' } });
+    await outbox.flush();
+    expect(outbox.size()).toBe(0);
+    expect(outbox.changeCount()).toBe(2);
+  });
+
   it('does nothing when disabled (demo)', async () => {
     const outbox = createOutbox({ storageKey: KEY, disabled: true });
     outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a' } });
