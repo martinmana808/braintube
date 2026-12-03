@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { supabase } from '../lib/supabase';
 import { LEGACY_KEYS, readJSON, userKey, writeJSON } from '../lib/storage';
 import { createOutbox } from '../lib/outbox';
+import { createDebouncedWriter } from '../lib/debouncedWriter';
 import { fetchLatestUploads, QuotaExceededError } from '../lib/youtube';
 import { isNetworkError, retagPending, shareLink } from '../lib/api';
 import { getYoutubeUsage } from '../lib/quota';
@@ -36,12 +37,10 @@ function isMissingTable(error) {
   return error?.code === '42P01' || error?.code === 'PGRST205' || /does not exist|could not find the table/i.test(error?.message || '');
 }
 
-function useDebouncedPersist(key, value, enabled, delay = 400) {
+function usePersist(writer, key, value, enabled) {
   useEffect(() => {
-    if (!enabled) return undefined;
-    const id = setTimeout(() => writeJSON(key, value), delay);
-    return () => clearTimeout(id);
-  }, [key, value, enabled, delay]);
+    if (enabled) writer.schedule(key, value);
+  }, [writer, key, value, enabled]);
 }
 
 /** State container whose ref is always current, so async actions never read stale data. */
@@ -79,10 +78,24 @@ export function AppProvider({ user, children }) {
   const [youtubeUsage, setYoutubeUsage] = useState(getYoutubeUsage);
   const youtubeKeyRef = useRef(youtubeKey);
 
-  useDebouncedPersist(key('channels'), channels, !demo);
-  useDebouncedPersist(key('categories'), categories, !demo);
-  useDebouncedPersist(key('videoStates'), videoStates, !demo);
-  useDebouncedPersist(key('savedItems'), savedItems, !demo);
+  // Local cache: debounced, but written right away when the page is hidden or closed.
+  const [cacheWriter] = useState(() => createDebouncedWriter());
+  usePersist(cacheWriter, key('channels'), channels, !demo);
+  usePersist(cacheWriter, key('categories'), categories, !demo);
+  usePersist(cacheWriter, key('videoStates'), videoStates, !demo);
+  usePersist(cacheWriter, key('savedItems'), savedItems, !demo);
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') cacheWriter.flush();
+    };
+    window.addEventListener('pagehide', cacheWriter.flush);
+    document.addEventListener('visibilitychange', onHidden);
+    return () => {
+      window.removeEventListener('pagehide', cacheWriter.flush);
+      document.removeEventListener('visibilitychange', onHidden);
+      cacheWriter.flush();
+    };
+  }, [cacheWriter]);
 
   // ------------------------------------------------------------------ UI state
   const [ui, setUi] = useState(() => ({
