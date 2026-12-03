@@ -10,9 +10,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ping Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          # We don't use -f because we want to accept 401/403 errors as "success" (server is up).
-          # Hitting the endpoint is enough to reset the 7-day inactivity timer.
-          curl -v -H "apikey: ${{ secrets.SUPABASE_ANON_KEY }}" \
-          -H "Authorization: Bearer ${{ secrets.SUPABASE_ANON_KEY }}" \
-          "${{ secrets.SUPABASE_URL }}/rest/v1/channels?select=count&limit=1"
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::The SUPABASE_URL or SUPABASE_ANON_KEY secret is missing, so nothing was pinged."
+            exit 1
+          fi
+          # Any answer from the REST API counts as activity, 401/403 included, so
+          # those pass. No answer at all, or a 5xx (project paused or down), fails
+          # the run so it shows up red instead of passing silently.
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "$SUPABASE_URL/rest/v1/channels?select=count&limit=1") || status=000
+          echo "Supabase answered HTTP $status"
+          if [ "$status" = "000" ] || [ "$status" -ge 500 ]; then
+            echo "::error::Supabase did not answer normally (HTTP $status). Is the project paused?"
+            exit 1
+          fi
