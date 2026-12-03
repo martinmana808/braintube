@@ -13,9 +13,20 @@ export class DuplicateError extends Error {
   }
 }
 
+/** The row isn't there (any more), e.g. deleted by the user while a function was running. */
+export class NotFoundError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'NotFoundError';
+  }
+}
+
+const NO_ROWS = 'PGRST116'; // .single() matched zero rows
+
 const unwrap = ({ data, error }) => {
   if (error) {
     if (error.code === UNIQUE_VIOLATION) throw new DuplicateError(error.message);
+    if (error.code === NO_ROWS) throw new NotFoundError(error.message);
     const wrapped = new Error(`Database error: ${error.message}`);
     wrapped.code = error.code;
     throw wrapped;
