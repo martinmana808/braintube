@@ -24,7 +24,7 @@ Live: https://braintube808.netlify.app
 | Frontend | React 19, Vite, Tailwind CSS 4, Radix UI, motion, Sonner. `src/` |
 | Data | Supabase (Postgres + Auth with Google or email link). Row Level Security on every table. |
 | Feed | YouTube Data API v3 from the browser. Each channel is refreshed at most once per hour (about 2 units per channel). |
-| Server | Netlify Functions in `netlify/functions/`: `share` (Shortcut + Add dialog) and `retag` (AI tags). |
+| Server | Netlify Functions in `netlify/functions/`: `share` (Shortcut + Add dialog), `retag` (AI tags) and `keep-alive` (daily ping so the free Supabase project never pauses). |
 | AI tags | Groq `llama-3.1-8b-instant`, 1–3 tags chosen only from `src/config/tags.json` (edit that list freely). |
 
 Tables: `categories`, `channels` (each row caches its latest videos in `cached_videos`), `video_metadata` (your per-video state: watched, saved, bin, notes, custom title), `saved_items` (everything in Saved, any source) and `share_tokens` (hashes of your Shortcut tokens). The migration for the last two is in [`supabase/migrations/`](supabase/migrations/).

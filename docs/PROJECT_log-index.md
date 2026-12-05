@@ -4,6 +4,10 @@
 BrainTube is a calm, curated YouTube feed (Today / Past 7 days) plus a Saved column for YouTube videos, web pages and Instagram posts, including links sent from any iPhone app with the "Send to BrainTube" Shortcut.
 **Tech Stack**: React 19, Vite, Tailwind CSS 4, Radix UI, motion, Supabase (Postgres + Auth), Netlify Functions, YouTube Data API v3, Groq (llama-3.1-8b-instant, tags only).
 
+### [2026-12-04] Supabase keep-alive moved to Netlify | [Technical Details](./PROJECT_log-detail.md#log-20261204-keep-alive)
+- The free Supabase project had paused (unreachable from about March 2026); it is active again.
+- Replaced the GitHub keep-alive action (failing, then disabled by GitHub for inactivity) with a daily Netlify scheduled function.
+
 ### [2026-11-30] v2 Rebuild + Send to BrainTube (iOS Shortcut) | [Technical Details](./PROJECT_log-detail.md#log-20261130-v2-send-to-braintube)
 - Rebuilt the frontend from scratch: light-only design system, same sidebar + three-column layout, full-screen viewer that pages through the column it was opened from.
 - New `saved_items` and `share_tokens` tables (migration in `supabase/migrations/`, not applied automatically); Saved now holds YouTube, web and Instagram items with notes and AI tags from a closed list.

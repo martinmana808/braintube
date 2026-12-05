@@ -1,5 +1,17 @@
 # BrainTube Forensic Logs
 
+<a name="log-20261204-keep-alive"></a>
+## [2026-12-04] Supabase keep-alive moved to Netlify
+
+**Problem:** the Supabase host stopped resolving (NXDOMAIN), so nobody could sign in on the live site. The free project had paused. The GitHub action `keep-alive.yml` last succeeded on 2026-03-23; its later runs failed because the host no longer resolved, and GitHub disabled the schedule after the last run on 2026-05-18 (no repo activity for 60 days). The project was active again on 2026-12-04.
+
+**Change**
+- `netlify/functions/keep-alive.js`: GET `/rest/v1/channels?select=id&limit=1` once a day, with the service role key when set (reads past RLS), else the anon key. `Authorization` is only sent for JWT keys, so newer `sb_…` keys also work. 200 on success, 500 if not configured, 502 if Supabase answers an error or can't be reached (shows up in the Netlify function log).
+- `netlify.toml`: `[functions."keep-alive"] schedule = "@daily"`. Netlify runs schedules on published deploys only, so it starts with the v2 deploy.
+- Removed `.github/workflows/keep-alive.yml`.
+
+**Verification:** `tests/keep-alive.test.js` (5 tests). Not run against the real project.
+
 <a name="log-20261130-v2-send-to-braintube"></a>
 ## [2026-11-30] v2 Rebuild + Send to BrainTube (iOS Shortcut)
 

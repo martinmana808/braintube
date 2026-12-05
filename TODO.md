@@ -7,7 +7,7 @@
 - [ ] Settings → Share from iPhone → create a token, then build the Shortcut (docs/IOS_SHORTCUT.md).
 
 ## Fix
-- [ ] The GitHub action that keeps Supabase alive (`.github/workflows/keep-alive.yml`) needs checking: it pings `channels` with the anon key and relies on any HTTP answer counting as activity.
+- [x] Supabase kept pausing: the GitHub keep-alive action had been failing since March and GitHub switched it off in May. Replaced by a Netlify scheduled function (`netlify/functions/keep-alive.js`, daily). It starts running once v2 is deployed; until then, opening the app at least once a week keeps the project awake.
 
 ## Later (out of scope for v2)
 - [ ] Follow websites by RSS as sources (a `sources` table next to `channels`; `saved_items` already fits).

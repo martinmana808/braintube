@@ -5,6 +5,10 @@
 [functions]
   node_bundler = "esbuild"
 
+# Daily ping so the free Supabase project never pauses (netlify/functions/keep-alive.js).
+[functions."keep-alive"]
+  schedule = "@daily"
+
 [dev]
   command = "npm run dev"
   targetPort = 5173
