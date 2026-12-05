@@ -1,4 +1,4 @@
-// Small HTTP helpers shared by the Netlify functions (v1 / Lambda-style handlers).
+// Small HTTP helpers shared by the server handlers (Lambda-style; see web.js for the Vercel adapter).
 
 export const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -28,6 +28,6 @@ export function parseJsonBody(event) {
   }
 }
 
-/** Lower-cases header names (Netlify already does; tests may not). */
+/** Lower-cases header names (Vercel already does; tests may not). */
 export const normalizeHeaders = (headers = {}) =>
   Object.fromEntries(Object.entries(headers || {}).map(([key, value]) => [key.toLowerCase(), value]));

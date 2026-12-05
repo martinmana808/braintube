@@ -1,7 +1,7 @@
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createPageFetcher, parseHtmlMeta } from '../netlify/lib/page.js';
+import { createPageFetcher, parseHtmlMeta } from '../server/lib/page.js';
 
 describe('parseHtmlMeta', () => {
   const html = `<!doctype html><html><head>

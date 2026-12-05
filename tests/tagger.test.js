@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import allowedTags from '../src/config/tags.json' with { type: 'json' };
-import { createTagger, filterTags } from '../netlify/lib/tagger.js';
+import { createTagger, filterTags } from '../server/lib/tagger.js';
 
 const LIST = ['AI', 'Programming', 'Science', 'Film & TV', 'Music'];
 

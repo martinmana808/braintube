@@ -1,4 +1,4 @@
-// POST /.netlify/functions/retag
+// POST /api/retag (Vercel entry: api/retag.js)
 //
 // Tags saved items that were saved without tags (Groq was slow, rate limited
 // or down). Called by the signed-in web app ("Retag untagged" in Settings,

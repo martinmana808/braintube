@@ -1,4 +1,4 @@
-// POST /.netlify/functions/share
+// POST /api/share (Vercel entry: api/share.js)
 //
 // Saves links into BrainTube from the iOS Shortcut ("Send to BrainTube") or
 // from the signed-in web app.

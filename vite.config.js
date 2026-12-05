@@ -4,10 +4,9 @@ import tailwindcss from '@tailwindcss/vite'
 import { serviceWorker } from './scripts/vite-plugin-service-worker.js'
 
 // https://vite.dev/config/
-// Local development: run `netlify dev` (http://localhost:8888). It starts Vite
-// and serves the Netlify Functions on the same origin.
-// The proxy below only matters if you run `npm run dev` on its own next to
-// `netlify functions:serve` (which listens on port 9999).
+// Local development with the server functions: run `vercel dev`
+// (http://localhost:3000). It starts Vite and serves /api/* on the same origin.
+// `npm run dev` alone runs only the app.
 export default defineConfig({
   plugins: [react(), tailwindcss(), serviceWorker({ publicFiles: ['/braintube.svg'] })],
   build: {
@@ -22,15 +21,6 @@ export default defineConfig({
           if (/node_modules\/(motion|motion-dom|motion-utils|framer-motion)\//.test(id)) return 'vendor-motion';
           return undefined;
         },
-      },
-    },
-  },
-  server: {
-    proxy: {
-      '/.netlify/functions': {
-        target: 'http://localhost:9999',
-        changeOrigin: true,
-        secure: false,
       },
     },
   },

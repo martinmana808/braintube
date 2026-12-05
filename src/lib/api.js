@@ -10,14 +10,14 @@ export class ApiError extends Error {
   }
 }
 
-/** POST to one of our Netlify Functions, authenticated with the Supabase session. */
+/** POST to one of our server functions (/api/*), authenticated with the Supabase session. */
 async function post(path, body) {
   const {
     data: { session },
   } = await supabase.auth.getSession();
   if (!session) throw new ApiError('You are signed out. Sign in again.', 401, { code: 'NO_SESSION' });
 
-  const response = await fetch(`/.netlify/functions/${path}`, {
+  const response = await fetch(`/api/${path}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -34,7 +34,7 @@ async function post(path, body) {
   }
   if (!response.ok || data.ok === false) {
     const fallback =
-      response.status === 404 ? 'BrainTube functions are not running (use `netlify dev`).' : `Request failed (${response.status})`;
+      response.status === 404 ? 'BrainTube functions are not running (use `vercel dev`).' : `Request failed (${response.status})`;
     throw new ApiError(data.message || fallback, response.status, data);
   }
   return data;

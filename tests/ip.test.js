@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isIpLiteral, isPublicIp } from '../netlify/lib/ip.js';
+import { isIpLiteral, isPublicIp } from '../server/lib/ip.js';
 
 describe('isPublicIp', () => {
   it.each([

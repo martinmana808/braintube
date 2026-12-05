@@ -2,7 +2,7 @@
 
 ## 1. Tech Stack & Non-Negotiables
 - **Frontend**: React (Vite), Tailwind CSS, Framer Motion for animations.
-- **Backend/Storage**: Supabase (Database & Auth), Netlify Functions (Proxy APIs).
+- **Backend/Storage**: Supabase (Database & Auth), Vercel Functions (entries in `/api/`, logic in `/server/`).
 - **APIs**: YouTube Data API v3 (channel fetching), Groq API (Llama 3, for transcripts/summaries).
 - **State Management**: LocalStorage for session caches and ephemeral states, Supabase for permanent sync.
 
@@ -11,7 +11,7 @@
 - `/src/components/sidebar/`: Sidebar specific sub-components (UserProfile, SettingsPanel, Channels).
 - `/src/components/column/`: Video Column abstraction and structural lists.
 - `/src/pages/`: Page roots (Dashboard).
-- `/src/services/`: Supabase, Netlify API wrappers, and Quota trackers.
+- `/src/lib/`: Supabase client, server API wrappers (`api.js`), and quota trackers.
 - `/docs/`: The Master Logging Protocol source of truth. Contains Indes, Vault, Manifesto, and Rules.
 
 ## 3. Coding Standards

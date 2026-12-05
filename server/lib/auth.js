@@ -1,4 +1,4 @@
-// Authentication for the Netlify functions.
+// Authentication for the server functions.
 //
 // Two kinds of bearer credentials are accepted:
 //   * Share tokens ("bt_" + base64url) created in Settings → Share from iPhone.

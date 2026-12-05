@@ -1,5 +1,27 @@
 # BrainTube Forensic Logs
 
+<a name="log-20261204-vercel"></a>
+## [2026-12-04] Hosting moves from Netlify to Vercel
+
+**Request:** move BrainTube from Netlify to Vercel (Martín has a paid Vercel plan).
+
+**First:** merged `sprint-20261202` into v2 so the move didn't fight the sprint's server changes. Conflicts: `.github/workflows/keep-alive.yml` (kept deleted) and `TODO.md`.
+
+**Change**
+- `netlify/` → `server/` (`functions/` → `handlers/`). The handlers keep their Lambda-style event shape; `server/lib/web.js` (`toWebHandler`) turns them into Web `Request` → `Response` functions. An empty body becomes `null`, because `Response` throws on a 204 with a body (the CORS preflight).
+- `api/share.js`, `api/retag.js`: export `GET`, `POST`, `OPTIONS` through the adapter, so the handler still answers 405 and the preflight itself.
+- `api/keep-alive.js`: `handleSchedule` from `@vercel/schedules`, with the `schedule/v1beta` trigger (private, no public URL). `vercel.json` schedule `supabase-keep-alive` at `0 12 * * *` UTC (09:00 Argentina). `pingSupabase()` now throws on failure so a failed run shows in the Schedules tab.
+- `vercel.json`: Vite, `dist`, SPA rewrite for everything outside `/api/`, `immutable` caching for `/assets/*`.
+- `FUNCTION_DEADLINE_MS` 9 s → 20 s (Vercel allows 300 s; the budget now only keeps the Shortcut's wait short).
+- App: `/.netlify/functions/*` → `/api/*` in `src/lib/api.js`, the Settings endpoint and the service worker's bypass. Vite proxy removed; local dev is `vercel dev`.
+- Removed `netlify.toml` and the old `.netlify` build folder. ESLint ignores `.vercel` and `.worktrees`.
+
+**Verification**
+- `npm test`: 236 pass (new `tests/web-adapter.test.js`, keep-alive tests updated). Lint and build clean.
+- `vercel build` (CLI 68.6, local placeholder project settings, nothing sent to Vercel): three functions built on Node 24, `tags.json` traced into `share`, schedule and trigger present in the output config, routes as intended.
+- Loaded the built `share` function in Node: POST without env → 500 "not configured", GET → 405, OPTIONS → 204 with CORS.
+- Not deployed, not run against Supabase.
+
 <a name="log-20261204-keep-alive"></a>
 ## [2026-12-04] Supabase keep-alive moved to Netlify
 

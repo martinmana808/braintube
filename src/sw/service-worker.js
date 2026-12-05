@@ -6,7 +6,7 @@
 // - Page loads go to the network first, so a new deploy shows up right away,
 //   and fall back to the cached shell when offline or after a few seconds.
 // - Built files are hashed, so they are served from the cache.
-// - Supabase, YouTube and the Netlify Functions are never touched here: data
+// - Supabase, YouTube and the server functions (/api/) are never touched here: data
 //   stays offline-first through the app's own local cache and outbox.
 
 const VERSION = 'dev';
@@ -65,7 +65,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/.netlify/')) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(

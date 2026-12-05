@@ -1,7 +1,7 @@
 import http from 'node:http';
 import zlib from 'node:zlib';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { createPageFetcher } from '../netlify/lib/page.js';
+import { createPageFetcher } from '../server/lib/page.js';
 
 // A shared page is attacker-controlled: once the fetch has what it needs, it
 // must stop reading (and decompressing), or the function keeps burning time

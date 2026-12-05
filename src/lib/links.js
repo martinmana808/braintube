@@ -1,6 +1,6 @@
 // Link parsing, cleaning and classification for "Send to BrainTube".
 //
-// Pure ESM with no Node- or browser-only APIs: the frontend, the Netlify
+// Pure ESM with no Node- or browser-only APIs: the frontend, the server
 // functions and the tests all import this same file.
 //
 //   extractFirstUrl(text)  -> first http(s) URL found in free text, or null

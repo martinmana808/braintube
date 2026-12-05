@@ -6,7 +6,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', '.netlify', 'backups']),
+  globalIgnores(['dist', '.vercel', '.worktrees', 'backups']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
@@ -33,7 +33,7 @@ export default defineConfig([
   },
   {
     // Server code, scripts and tests run on Node
-    files: ['netlify/**/*.js', 'scripts/**/*.{js,mjs}', 'tests/**/*.js', 'vitest.config.js'],
+    files: ['api/**/*.js', 'server/**/*.js', 'scripts/**/*.{js,mjs}', 'tests/**/*.js', 'vitest.config.js'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',

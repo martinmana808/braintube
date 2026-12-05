@@ -1,4 +1,4 @@
-// Real dependencies for the Netlify functions, built lazily on the first
+// Real dependencies for the server functions, built lazily on the first
 // request so that importing a function module never needs env vars (tests).
 
 import allowedTags from '../../src/config/tags.json' with { type: 'json' };
@@ -9,7 +9,9 @@ import { getAdminClient } from './supabaseAdmin.js';
 import { createTagger } from './tagger.js';
 import { createYouTubeClient } from './youtube.js';
 
-export const FUNCTION_DEADLINE_MS = 9000; // Netlify stops sync functions at 10 s
+// Time budget per request. Vercel allows 300 s, but the iPhone Shortcut and the
+// Add dialog wait for the answer, so slow extras (tags) give up after this.
+export const FUNCTION_DEADLINE_MS = 20000;
 
 let cached;
 

@@ -9,7 +9,7 @@ import { Button } from '../ui/Button';
 import { ConfirmDialog } from '../ui/Modal';
 
 const SHORTCUT_DOCS_URL = 'https://github.com/martinmana808/BrainTube/blob/main/docs/IOS_SHORTCUT.md';
-const shareEndpoint = () => `${window.location.origin}/.netlify/functions/share`;
+const shareEndpoint = () => `${window.location.origin}/api/share`;
 
 function randomToken() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));

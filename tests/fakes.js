@@ -1,8 +1,8 @@
 // In-memory fakes for the share/retag handler tests.
 import { vi } from 'vitest';
-import { createAuthenticator, sha256Hex } from '../netlify/lib/auth.js';
-import { DuplicateError, NotFoundError } from '../netlify/lib/db.js';
-import { YouTubeError } from '../netlify/lib/youtube.js';
+import { createAuthenticator, sha256Hex } from '../server/lib/auth.js';
+import { DuplicateError, NotFoundError } from '../server/lib/db.js';
+import { YouTubeError } from '../server/lib/youtube.js';
 
 export const USER_A = '11111111-1111-1111-1111-111111111111';
 export const USER_B = '22222222-2222-2222-2222-222222222222';

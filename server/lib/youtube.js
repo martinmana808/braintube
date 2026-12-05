@@ -2,7 +2,7 @@
 //
 // Same lookups and output shape as src/services/youtube.js in the app, but
 // without the browser-only quota counter: units are logged as
-// `[quota] youtube +N (...)` so they show up in the Netlify function logs.
+// `[quota] youtube +N (...)` so they show up in the Vercel function logs.
 //
 // Costs: videos.list = 1 unit, channels.list = 1 unit, oEmbed = free.
 // search.list (100 units) is never used.

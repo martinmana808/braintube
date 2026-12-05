@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_PARSE_CHARS, parseHtmlMeta } from '../netlify/lib/page.js';
+import { MAX_PARSE_CHARS, parseHtmlMeta } from '../server/lib/page.js';
 
 // A shared page is attacker-controlled. The parser must stay fast on any input
 // up to the 2 MB body cap, or the function times out and the Shortcut gets no

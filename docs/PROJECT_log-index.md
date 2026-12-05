@@ -4,6 +4,11 @@
 BrainTube is a calm, curated YouTube feed (Today / Past 7 days) plus a Saved column for YouTube videos, web pages and Instagram posts, including links sent from any iPhone app with the "Send to BrainTube" Shortcut.
 **Tech Stack**: React 19, Vite, Tailwind CSS 4, Radix UI, motion, Supabase (Postgres + Auth), Netlify Functions, YouTube Data API v3, Groq (llama-3.1-8b-instant, tags only).
 
+### [2026-12-04] Hosting moves from Netlify to Vercel | [Technical Details](./PROJECT_log-detail.md#log-20261204-vercel)
+- Merged the overnight sprint (`sprint-20261202`: offline open, outbox fixes, server hardening, code-split) into v2.
+- Server functions now run on Vercel (`/api/share`, `/api/retag`); the Supabase keep-alive is a private daily Vercel schedule.
+- Not deployed: the Vercel project, env vars and Supabase redirect URLs are Martín's steps (TODO.md).
+
 ### [2026-12-04] Supabase keep-alive moved to Netlify | [Technical Details](./PROJECT_log-detail.md#log-20261204-keep-alive)
 - The free Supabase project had paused (unreachable from about March 2026); it is active again.
 - Replaced the GitHub keep-alive action (failing, then disabled by GitHub for inactivity) with a daily Netlify scheduled function.

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createRetagHandler } from '../netlify/functions/retag.js';
+import { createRetagHandler } from '../server/handlers/retag.js';
 import { JWT_A, TOKEN_A, USER_A, USER_B, call, createDeps } from './fakes.js';
 
 const seed = (deps) => {

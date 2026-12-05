@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createShareHandler } from '../netlify/functions/share.js';
+import { createShareHandler } from '../server/handlers/share.js';
 import {
   JWT_A,
   TOKEN_A,

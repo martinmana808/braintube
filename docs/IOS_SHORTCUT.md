@@ -20,9 +20,9 @@ If you have no connection, the link goes into a small queue file. It is sent aut
 
 1. Open BrainTube on a computer, go to **Settings → Share from iPhone**, and click **Create token**.
    The token starts with `bt_`. It is shown **once**. Copy it (AirDrop it to yourself or paste it into a note).
-2. You will need this address (the endpoint):
+2. You will need the **Endpoint** shown in the same screen. It is your BrainTube address followed by `/api/share`, for example:
    ```
-   https://braintube808.netlify.app/.netlify/functions/share
+   https://your-braintube.vercel.app/api/share
    ```
 
 You can revoke a token any time in the same Settings section. A revoked token stops working immediately.
@@ -47,7 +47,7 @@ Variable names below (`Token`, `Endpoint`, `Link`…) are the ones you type in *
 **2. Text / Texto** → paste your token (`bt_…`).
 **3. Set Variable / Establecer variable** → `Token`.
 
-**4. Text / Texto** → `https://braintube808.netlify.app/.netlify/functions/share`
+**4. Text / Texto** → your Endpoint (`https://…/api/share`, copied from Settings)
 **5. Set Variable / Establecer variable** → `Endpoint`.
 
 **6. Get URLs from Input / Obtener URL de la entrada** → input: **Shortcut Input / Entrada del atajo**.
@@ -219,8 +219,8 @@ HTTP codes: 200 ok · 400 bad request (no link, bad JSON, unknown action) · 401
 
 ```bash
 TOKEN=bt_your_token_here
-URL=https://braintube808.netlify.app/.netlify/functions/share
-# Local: URL=http://localhost:8888/.netlify/functions/share  (run `netlify dev` first)
+URL=https://your-braintube.vercel.app/api/share   # the Endpoint from Settings
+# Local: URL=http://localhost:3000/api/share  (run `vercel dev` first)
 
 # Inspect (never saves anything)
 curl -s -X POST "$URL" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
@@ -259,7 +259,7 @@ curl -s -X POST "$URL" -H "Authorization: Bearer bt_wrong" -H 'Content-Type: app
   -d '{"input":"https://example.com","action":"inspect"}'
 ```
 
-Or run the whole set: `BT_TOKEN=bt_… scripts/smoke-share.sh` (add `BASE=https://braintube808.netlify.app` to hit the live site, `BT_REVOKED_TOKEN=bt_…` to check a revoked token, `ONLY_INSPECT=1` to skip the cases that save).
+Or run the whole set: `BT_TOKEN=bt_… scripts/smoke-share.sh` (add `BASE=https://your-braintube.vercel.app` to hit the live site, `BT_REVOKED_TOKEN=bt_…` to check a revoked token, `ONLY_INSPECT=1` to skip the cases that save).
 
 ---
 

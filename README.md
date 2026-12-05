@@ -4,7 +4,7 @@ A calm, curated YouTube feed, plus everything you save from your phone.
 
 You follow only the channels you choose. New uploads land in **Today** and **Past 7 days**. Anything you want to keep goes to **Saved**: YouTube videos, web pages and Instagram posts, including the ones you send from any app on your iPhone with the **Send to BrainTube** Shortcut.
 
-Live: https://braintube808.netlify.app
+Live (v1, Netlify): https://braintube808.netlify.app. v2 moves to Vercel; see [TODO.md](TODO.md) for the switch-on steps.
 
 ## What it does
 
@@ -24,7 +24,7 @@ Live: https://braintube808.netlify.app
 | Frontend | React 19, Vite, Tailwind CSS 4, Radix UI, motion, Sonner. `src/` |
 | Data | Supabase (Postgres + Auth with Google or email link). Row Level Security on every table. |
 | Feed | YouTube Data API v3 from the browser. Each channel is refreshed at most once per hour (about 2 units per channel). |
-| Server | Netlify Functions in `netlify/functions/`: `share` (Shortcut + Add dialog), `retag` (AI tags) and `keep-alive` (daily ping so the free Supabase project never pauses). |
+| Hosting + server | Vercel. Functions in `api/` (thin entries) with the logic in `server/`: `share` (Shortcut + Add dialog), `retag` (AI tags) and `keep-alive` (private, run daily by the `supabase-keep-alive` schedule in `vercel.json` so the free Supabase project never pauses). |
 | AI tags | Groq `llama-3.1-8b-instant`, 1–3 tags chosen only from `src/config/tags.json` (edit that list freely). |
 
 Tables: `categories`, `channels` (each row caches its latest videos in `cached_videos`), `video_metadata` (your per-video state: watched, saved, bin, notes, custom title), `saved_items` (everything in Saved, any source) and `share_tokens` (hashes of your Shortcut tokens). The migration for the last two is in [`supabase/migrations/`](supabase/migrations/).
@@ -47,13 +47,14 @@ Open the Supabase SQL editor, paste the whole file `supabase/migrations/20261130
 | `GROQ_API_KEY` | server only | AI tags. Without it, items are saved untagged and can be tagged later. |
 | `SUPABASE_URL` | server only (optional) | Defaults to `VITE_SUPABASE_URL` |
 
-Locally they go in `.env` (git-ignored). On Netlify: Site configuration → Environment variables. Server-only variables must **not** start with `VITE_`, or Vite would put them in the browser bundle.
+Locally they go in `.env` (git-ignored). On Vercel: Project → Settings → Environment Variables. Server-only variables must **not** start with `VITE_`, or Vite would put them in the browser bundle.
 
 ### 3. Run locally
 
 ```bash
 npm install
-netlify dev          # app + functions on http://localhost:8888
+vercel link          # once: connects this folder to the Vercel project
+vercel dev           # app + functions on http://localhost:3000
 ```
 
 `npm run dev` alone runs only the app (the Add dialog and the Shortcut endpoint need the functions). Open `http://localhost:5173/?demo` to see the UI with sample data, without signing in and without touching Supabase (dev only).
@@ -69,7 +70,7 @@ npm test                          # Vitest: link parsing, SSRF guard, tagging, s
 npm run lint
 npm run build
 node scripts/backup-supabase.mjs  # read-only JSON export of your tables to backups/ (needs the service role key)
-BT_TOKEN=bt_... scripts/smoke-share.sh   # curl tour of the share endpoint (BASE defaults to http://localhost:8888)
+BT_TOKEN=bt_... scripts/smoke-share.sh   # curl tour of the share endpoint (BASE defaults to http://localhost:3000)
 ```
 
 ## Keyboard

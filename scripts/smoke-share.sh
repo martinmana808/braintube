@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Smoke test for /.netlify/functions/share with curl.
+# Smoke test for /api/share with curl.
 #
-#   BT_TOKEN=bt_xxx scripts/smoke-share.sh                      # against netlify dev (http://localhost:8888)
-#   BASE=https://braintube808.netlify.app BT_TOKEN=bt_xxx scripts/smoke-share.sh
+#   BT_TOKEN=bt_xxx scripts/smoke-share.sh                      # against vercel dev (http://localhost:3000)
+#   BASE=https://<your-vercel-site> BT_TOKEN=bt_xxx scripts/smoke-share.sh
 #
 # Optional:
 #   BT_REVOKED_TOKEN=bt_yyy   a token you revoked in Settings (checks the 401)
@@ -14,8 +14,8 @@
 
 set -u
 
-BASE="${BASE:-http://localhost:8888}"
-ENDPOINT="$BASE/.netlify/functions/share"
+BASE="${BASE:-http://localhost:3000}"
+ENDPOINT="$BASE/api/share"
 TOKEN="${BT_TOKEN:-}"
 
 if [ -z "$TOKEN" ]; then

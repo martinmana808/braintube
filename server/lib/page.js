@@ -15,7 +15,7 @@ import https from 'node:https';
 import zlib from 'node:zlib';
 import { isIpLiteral, isPublicIp } from './ip.js';
 
-export const USER_AGENT = 'BrainTubeBot/1.0 (+https://braintube808.netlify.app)';
+export const USER_AGENT = 'BrainTubeBot/1.0 (+https://github.com/martinmana808/BrainTube)';
 const DEFAULT_TIMEOUT_MS = 8000;
 const DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
 const DEFAULT_MAX_REDIRECTS = 3;
