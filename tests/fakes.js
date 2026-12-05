@@ -1,7 +1,7 @@
 // In-memory fakes for the share/retag handler tests.
 import { vi } from 'vitest';
 import { createAuthenticator, sha256Hex } from '../netlify/lib/auth.js';
-import { DuplicateError } from '../netlify/lib/db.js';
+import { DuplicateError, NotFoundError } from '../netlify/lib/db.js';
 import { YouTubeError } from '../netlify/lib/youtube.js';
 
 export const USER_A = '11111111-1111-1111-1111-111111111111';
@@ -98,7 +98,7 @@ export function createFakeDb() {
     async updateSavedItem(userId, id, patch) {
       track('updateSavedItem', userId);
       const row = state.saved.find((r) => r.user_id === userId && r.id === id);
-      if (!row) throw new Error('not found');
+      if (!row) throw new NotFoundError('not found');
       Object.assign(row, patch);
       return copy(row);
     },

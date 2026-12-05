@@ -14,6 +14,6 @@
 - [ ] Detect new YouTube uploads through the channel RSS feed (`youtube.com/feeds/videos.xml?channel_id=…`) to save API quota.
 - [ ] Restrict the YouTube API key by HTTP referrer (it ships in the browser bundle).
 - [ ] Package with Capacitor and add a native share extension (no Shortcut needed).
-- [ ] App opens with no connection at all (service worker / PWA). Today the data is offline-first, but the page itself needs a connection to load.
-- [ ] Code-split the bundle (Supabase, motion and Radix make the main chunk ~260 KB gzipped).
+- [x] App opens with no connection at all (service worker / PWA). Built on `sprint-20261202`: production builds register `/sw.js`, which caches the app; check on the phone once it's deployed.
+- [x] Code-split the bundle: viewer, dialogs and login load on first use; React, Supabase and motion are separate cached chunks (app chunk ~84 KB gzip). Next step would be dropping motion (~50 KB gzip).
 - [ ] Consider moving off Supabase's free tier pausing (the keep-alive action), as its own project.

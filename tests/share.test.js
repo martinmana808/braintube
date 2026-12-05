@@ -271,6 +271,23 @@ describe('share: save_item', () => {
     expect(res.body.item.thumbnail_url).toBeNull();
   });
 
+  it('does not save an error page (403 bot check) as the title, description or image', async () => {
+    const { handler, deps } = setup();
+    deps.fetchPage = vi.fn(async (url) => ({
+      ok: false,
+      status: 403,
+      url,
+      title: 'Just a moment...',
+      description: 'Checking your browser before accessing the site.',
+      image: 'https://challenges.example/logo.png',
+      siteName: 'Cloudflare',
+    }));
+    const res = await call(handler, { body: { input: 'https://blocked.example/story', action: 'save_item' } });
+    expect(res.body).toMatchObject({ ok: true, status: 'saved', message: 'Saved: blocked.example' });
+    expect(res.body.item).toMatchObject({ title: 'blocked.example', site_name: 'blocked.example', thumbnail_url: null });
+    expect(res.body.item.description ?? null).toBeNull();
+  });
+
   it('saves an Instagram post with a fallback title when og tags are generic', async () => {
     const { handler, deps } = setup();
     const res = await call(handler, { body: { input: IG_TEXT, action: 'Save post' } });

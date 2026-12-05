@@ -1,18 +1,29 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { BookmarkCheck, CalendarDays, CloudOff, Menu as MenuIcon, Plus, SearchX, Smartphone, Sun, TriangleAlert, X, Youtube } from 'lucide-react';
 import { cn } from '../lib/cn';
+import { importWithReload } from '../lib/importWithReload';
 import { readJSON, writeJSON } from '../lib/storage';
 import { useApp } from '../data/AppProvider';
 import { Sidebar } from '../components/sidebar/Sidebar';
 import { Column, EmptyState } from '../components/feed/Column';
-import { Viewer } from '../components/viewer/Viewer';
-import { AddDialog } from '../components/dialogs/AddDialog';
-import { CategoryDialog } from '../components/dialogs/CategoryDialog';
-import { SettingsDialog } from '../components/dialogs/SettingsDialog';
 import { Button, IconButton } from '../components/ui/Button';
 import { TagChip } from '../components/ui/Badges';
 import { LogoMark, Wordmark } from '../components/ui/Logo';
+
+// Loaded on first use, to keep the first load small (the service worker caches
+// these chunks too, so they still open offline).
+const Viewer = lazy(() => importWithReload(() => import('../components/viewer/Viewer')).then((m) => ({ default: m.Viewer })));
+const AddDialog = lazy(() => importWithReload(() => import('../components/dialogs/AddDialog')).then((m) => ({ default: m.AddDialog })));
+const CategoryDialog = lazy(() => importWithReload(() => import('../components/dialogs/CategoryDialog')).then((m) => ({ default: m.CategoryDialog })));
+const SettingsDialog = lazy(() => importWithReload(() => import('../components/dialogs/SettingsDialog')).then((m) => ({ default: m.SettingsDialog })));
+
+/** True from the first time `open` is true: mount a lazy dialog then, and keep it for its closing animation. */
+function useOpenedOnce(open) {
+  const [opened, setOpened] = useState(open);
+  if (open && !opened) setOpened(true);
+  return opened || open;
+}
 
 const COLLAPSED_KEY = 'bt:v2:sidebar-collapsed';
 
@@ -45,6 +56,9 @@ export function Dashboard() {
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [settings, setSettings] = useState({ open: false, tab: 'general' });
   const [viewer, setViewer] = useState(null);
+  const addMounted = useOpenedOnce(addOpen);
+  const categoryMounted = useOpenedOnce(categoryOpen);
+  const settingsMounted = useOpenedOnce(settings.open);
   const searchRef = useRef(null);
 
   const anyDialog = Boolean(viewer) || addOpen || categoryOpen || settings.open || drawerOpen;
@@ -282,10 +296,14 @@ export function Dashboard() {
         </div>
       </main>
 
-      <AddDialog open={addOpen} onOpenChange={setAddOpen} />
-      <CategoryDialog open={categoryOpen} onOpenChange={setCategoryOpen} />
-      <SettingsDialog open={settings.open} initialTab={settings.tab} onOpenChange={(open) => setSettings((s) => ({ ...s, open }))} />
-      {viewer && <Viewer key={`${viewer.title}:${viewer.list[viewer.index]?.key}`} session={viewer} onClose={() => setViewer(null)} />}
+      <Suspense fallback={null}>
+        {addMounted && <AddDialog open={addOpen} onOpenChange={setAddOpen} />}
+        {categoryMounted && <CategoryDialog open={categoryOpen} onOpenChange={setCategoryOpen} />}
+        {settingsMounted && (
+          <SettingsDialog open={settings.open} initialTab={settings.tab} onOpenChange={(open) => setSettings((s) => ({ ...s, open }))} />
+        )}
+        {viewer && <Viewer key={`${viewer.title}:${viewer.list[viewer.index]?.key}`} session={viewer} onClose={() => setViewer(null)} />}
+      </Suspense>
     </div>
   );
 }

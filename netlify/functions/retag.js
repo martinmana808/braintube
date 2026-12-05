@@ -10,6 +10,7 @@
 // Reply: { ok, processed, remaining, items: [{ id, tags, tags_status }] }
 
 import { buildDeps } from '../lib/deps.js';
+import { NotFoundError } from '../lib/db.js';
 import { json, normalizeHeaders, parseJsonBody, preflight } from '../lib/http.js';
 
 const DEFAULT_LIMIT = 10;
@@ -73,7 +74,13 @@ export function createRetagHandler(depsOrFactory) {
           }
           continue;
         }
-        const updated = await deps.db.updateSavedItem(auth.userId, item.id, { tags: result.tags, tags_status: result.status });
+        let updated;
+        try {
+          updated = await deps.db.updateSavedItem(auth.userId, item.id, { tags: result.tags, tags_status: result.status });
+        } catch (error) {
+          if (error instanceof NotFoundError) continue; // removed by the user while this ran
+          throw error;
+        }
         items.push({ id: updated.id, tags: updated.tags, tags_status: updated.tags_status });
       }
 

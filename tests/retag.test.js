@@ -38,6 +38,29 @@ describe('retag', () => {
     expect(deps.db.state.saved.find((r) => r.id === 'f1').tags_status).toBe('done');
   });
 
+  it('skips an item the user deleted while tagging ran, and still answers with the rest', async () => {
+    const deps = createDeps();
+    seed(deps);
+    deps.tagger = vi.fn(async (item) => {
+      if (item.title === 'Rockets') deps.db.state.saved = deps.db.state.saved.filter((r) => r.id !== 'p1');
+      return { tags: ['Science'], status: 'done' };
+    });
+    const res = await call(createRetagHandler(deps), { token: JWT_A, body: {} });
+    expect(res.status).toBe(200);
+    expect(res.body.items.map((i) => i.id)).toEqual(['p2']);
+    expect(res.body.processed).toBe(1);
+  });
+
+  it('still fails loudly when the database itself is failing', async () => {
+    const deps = createDeps();
+    seed(deps);
+    deps.db.updateSavedItem = vi.fn(async () => {
+      throw new Error('Database error: connection refused');
+    });
+    const res = await call(createRetagHandler(deps), { token: JWT_A, body: {} });
+    expect(res.status).toBe(500);
+  });
+
   it('respects the limit', async () => {
     const deps = createDeps();
     seed(deps);
