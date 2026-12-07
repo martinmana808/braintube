@@ -6,8 +6,9 @@
 // - Page loads go to the network first, so a new deploy shows up right away,
 //   and fall back to the cached shell when offline or after a few seconds.
 // - Built files are hashed, so they are served from the cache.
-// - Supabase, YouTube and the server functions (/api/) are never touched here: data
-//   stays offline-first through the app's own local cache and outbox.
+// - YouTube and the server (/api/: data, sign-in, the share endpoint) are never
+//   touched here: data stays offline-first through the app's own local cache
+//   and outbox.
 
 const VERSION = 'dev';
 const PRECACHE = [];

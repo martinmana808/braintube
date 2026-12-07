@@ -2,20 +2,16 @@
 //
 // Every change the app makes (mark watched, save, notes, remove...) is applied to
 // local state right away and pushed here. The queue is persisted in localStorage
-// and flushed to Supabase in order. If the network is down, the queue waits and
-// retries when the browser comes back online. Server trouble (5xx, rate limits,
+// and flushed to the server (/api/data) in order. If the network is down, the
+// queue waits and retries when the browser comes back online. Server trouble (5xx, rate limits,
 // timeouts, an expired session) keeps the operation and retries it a few times.
 // Errors the server will never accept (e.g. a constraint violation) drop the
 // operation so the queue never gets stuck.
 
-import { supabase } from './supabase';
 import { readJSON, writeJSON } from './storage';
 import { isNetworkError, shareLink } from './api';
-
-function isSupabaseNetworkError(error) {
-  if (!error) return false;
-  return isNetworkError(error) || /failed to fetch|networkerror|load failed|fetch failed/i.test(error.message || '');
-}
+import { mutate } from './data';
+import { hasCachedSession } from './session';
 
 /**
  * After server trouble an operation is kept and retried. It's only dropped once
@@ -27,33 +23,25 @@ function isSupabaseNetworkError(error) {
 export const MAX_SERVER_ATTEMPTS = 8;
 export const MIN_RETRY_SPAN_MS = 6 * 60 * 60_000;
 
-const hasLiveSession = async () => {
-  const { data } = await supabase.auth.getSession();
-  return Boolean(data?.session);
-};
+const hasLiveSession = async () => hasCachedSession();
 
 /** Server answers worth retrying: an expired session, timeouts, rate limits and 5xx. */
 export function isRetryableStatus(status) {
   return status === 401 || status === 408 || status === 429 || (status >= 500 && status < 600);
 }
 
-function applyMatch(query, match = {}) {
-  let q = query;
-  for (const [column, value] of Object.entries(match)) q = q.eq(column, value);
-  return q;
-}
-
 async function execute(op) {
   switch (op.type) {
+    case 'insert':
     case 'upsert':
-      return supabase.from(op.table).upsert(op.values, {
-        onConflict: op.onConflict,
-        ignoreDuplicates: Boolean(op.ignoreDuplicates),
-      });
     case 'update':
-      return applyMatch(supabase.from(op.table).update(op.values), op.match);
-    case 'delete':
-      return applyMatch(supabase.from(op.table).delete(), op.match);
+    case 'delete': {
+      try {
+        return { result: await mutate(op) };
+      } catch (error) {
+        return { error, status: error.status };
+      }
+    }
     case 'share': {
       try {
         const result = await shareLink({ input: op.input, action: op.action, note: op.note });
@@ -99,14 +87,14 @@ export function createOutbox({
     while (queue.length) {
       if (stopped) return 'stopped';
       if (isOffline()) return 'offline';
-      // Without a live session, requests would go out with the anon key: updates
-      // and deletes would match 0 rows and look "done". Wait instead.
+      // Signed out on this device: the server would only answer 401. Wait
+      // until someone signs in again.
       if (!(await hasSession())) return 'failed';
       if (stopped) return 'stopped';
       const op = queue[0];
       const { error, result, status } = await execute(op);
-      if (error && isSupabaseNetworkError(error)) return 'failed'; // keep it, retry later
-      if (error?.code === 'NO_SESSION') return 'failed'; // signed out mid-way: not the server's fault
+      if (error && isNetworkError(error)) return 'failed'; // keep it, retry later
+      if (error?.code === 'NO_SESSION') return 'failed'; // session gone: keep it until you sign in again
       if (error && isRetryableStatus(status)) {
         const attempts = (op.attempts || 0) + 1;
         const firstFailedAt = op.firstFailedAt ?? now();

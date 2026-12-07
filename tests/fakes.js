@@ -9,7 +9,8 @@ export const USER_B = '22222222-2222-2222-2222-222222222222';
 export const TOKEN_A = `bt_${'A'.repeat(43)}`;
 export const TOKEN_B = `bt_${'B'.repeat(43)}`;
 export const TOKEN_REVOKED = `bt_${'R'.repeat(43)}`;
-export const JWT_A = 'header.payload-for-user-a.signature';
+/** The web app's session cookie for USER_A (see call()). */
+export const SESSION_A = 'session-for-user-a';
 
 export const VIDEOS = {
   aircAruvnKk: {
@@ -42,7 +43,8 @@ export const CHANNELS = {
 
 const HANDLES = { veritasium: 'UCHnyfMqiRRG1u_2MsSQLbXA' };
 
-export function createFakeAdmin({ tokens } = {}) {
+/** Share tokens as consume_share_token() sees them. */
+export function createFakeTokens({ tokens } = {}) {
   const rows = new Map(
     (tokens || [
       { token: TOKEN_A, user: USER_A },
@@ -52,24 +54,19 @@ export function createFakeAdmin({ tokens } = {}) {
   );
   return {
     rows,
-    rpc: vi.fn(async (name, args) => {
-      if (name !== 'consume_share_token') return { data: null, error: { message: 'unknown rpc' } };
-      const row = rows.get(args.p_token_hash);
-      if (!row) return { data: [], error: null };
-      if (row.revoked) return { data: [{ token_id: row.id, token_user_id: row.user_id, is_revoked: true, is_allowed: false }], error: null };
-      if (row.count >= (args.p_limit ?? 60)) {
-        return { data: [{ token_id: row.id, token_user_id: row.user_id, is_revoked: false, is_allowed: false }], error: null };
-      }
+    consume: vi.fn(async (tokenHash, limit = 60) => {
+      const row = rows.get(tokenHash);
+      if (!row) return null;
+      if (row.revoked) return { token_id: row.id, token_user_id: row.user_id, is_revoked: true, is_allowed: false };
+      if (row.count >= limit) return { token_id: row.id, token_user_id: row.user_id, is_revoked: false, is_allowed: false };
       row.count += 1;
-      return { data: [{ token_id: row.id, token_user_id: row.user_id, is_revoked: false, is_allowed: true }], error: null };
+      return { token_id: row.id, token_user_id: row.user_id, is_revoked: false, is_allowed: true };
     }),
-    auth: {
-      getUser: vi.fn(async (jwt) =>
-        jwt === JWT_A ? { data: { user: { id: USER_A } }, error: null } : { data: { user: null }, error: { message: 'bad jwt' } },
-      ),
-    },
   };
 }
+
+/** Session cookie -> user, like Better Auth's getSession. */
+export const fakeSessionUserId = vi.fn(async (headers) => (headers.cookie === `bt_session=${SESSION_A}` ? USER_A : null));
 
 export function createFakeDb() {
   const state = { saved: [], meta: [], channels: [] };
@@ -183,11 +180,15 @@ export function createFakeFetchPage() {
 }
 
 export function createDeps(overrides = {}) {
-  const admin = overrides.admin || createFakeAdmin();
+  const tokens = overrides.tokens || createFakeTokens();
   let clock = 0;
   return {
-    admin,
-    auth: createAuthenticator({ admin, rateLimit: overrides.rateLimit ?? 60 }),
+    tokens,
+    auth: createAuthenticator({
+      consumeShareToken: tokens.consume,
+      getSessionUserId: fakeSessionUserId,
+      rateLimit: overrides.rateLimit ?? 60,
+    }),
     db: overrides.db || createFakeDb(),
     youtube: overrides.youtube || createFakeYouTube(),
     fetchPage: overrides.fetchPage || createFakeFetchPage(),
@@ -201,8 +202,13 @@ export function createDeps(overrides = {}) {
   };
 }
 
+/** token: a share token (sent as Bearer), SESSION_A (sent as the session cookie) or null. */
 export async function call(handler, { token = TOKEN_A, body, method = 'POST', rawBody } = {}) {
-  const headers = token ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } : {};
+  const headers = !token
+    ? {}
+    : token === SESSION_A
+      ? { Cookie: `bt_session=${token}`, 'Content-Type': 'application/json' }
+      : { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
   const response = await handler({
     httpMethod: method,
     headers,

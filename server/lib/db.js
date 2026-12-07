@@ -1,8 +1,11 @@
 // Data access for the share/retag functions. Every method takes the
-// authenticated userId and filters by it: the admin client bypasses RLS.
+// authenticated userId and filters by it (the server reads and writes all
+// users' rows, so this is what keeps them apart).
 
-const CHANNEL_COLUMNS = 'id,user_id,name,thumbnail,uploads_playlist_id,category_id,visible,last_synced_at';
-const VIDEO_META_COLUMNS = 'video_id,user_id,seen,saved,deleted,notes';
+import { insertSql, updateSql } from './sql.js';
+
+const CHANNEL_COLUMNS = 'id, user_id, name, thumbnail, uploads_playlist_id, category_id, visible, last_synced_at';
+const VIDEO_META_COLUMNS = 'video_id, user_id, seen, saved, deleted, notes';
 
 const UNIQUE_VIOLATION = '23505';
 
@@ -21,89 +24,80 @@ export class NotFoundError extends Error {
   }
 }
 
-const NO_ROWS = 'PGRST116'; // .single() matched zero rows
+/** Runs a query and turns Postgres errors into ours. */
+export function runner(query) {
+  return async (text, values) => {
+    try {
+      return await query(text, values);
+    } catch (error) {
+      if (error?.code === UNIQUE_VIOLATION) throw new DuplicateError(error.message);
+      const wrapped = new Error(`Database error: ${error?.message}`);
+      wrapped.code = error?.code;
+      throw wrapped;
+    }
+  };
+}
 
-const unwrap = ({ data, error }) => {
-  if (error) {
-    if (error.code === UNIQUE_VIOLATION) throw new DuplicateError(error.message);
-    if (error.code === NO_ROWS) throw new NotFoundError(error.message);
-    const wrapped = new Error(`Database error: ${error.message}`);
-    wrapped.code = error.code;
-    throw wrapped;
-  }
-  return data;
-};
+/** createDb(query) where query(sql, params) -> rows. */
+export function createDb(query) {
+  const run = runner(query);
+  const first = async (statement) => (await run(statement.text, statement.values))[0] ?? null;
+  const single = async (statement, what) => {
+    const row = await first(statement);
+    if (!row) throw new NotFoundError(`${what} not found`);
+    return row;
+  };
 
-export function createDb(admin) {
   return {
     async findSavedItem(userId, normalizedUrl) {
-      return unwrap(
-        await admin.from('saved_items').select('*').eq('user_id', userId).eq('normalized_url', normalizedUrl).maybeSingle(),
-      );
+      return first({ text: 'select * from saved_items where user_id = $1 and normalized_url = $2', values: [userId, normalizedUrl] });
     },
 
     async insertSavedItem(userId, row) {
-      return unwrap(await admin.from('saved_items').insert({ ...row, user_id: userId }).select('*').single());
+      return first(insertSql('saved_items', row, { userId }));
     },
 
     async updateSavedItem(userId, id, patch) {
-      return unwrap(
-        await admin.from('saved_items').update(patch).eq('user_id', userId).eq('id', id).select('*').single(),
-      );
+      return single(updateSql('saved_items', patch, { id }, { userId }), 'Saved item');
     },
 
     async listTagCandidates(userId, limit, statuses = ['pending']) {
-      return unwrap(
-        await admin
-          .from('saved_items')
-          .select('*')
-          .eq('user_id', userId)
-          .in('tags_status', statuses)
-          .order('saved_at', { ascending: false })
-          .limit(limit),
+      return run(
+        'select * from saved_items where user_id = $1 and tags_status = any($2::text[]) order by saved_at desc limit $3',
+        [userId, statuses, limit],
       );
     },
 
     async countTagCandidates(userId, statuses = ['pending']) {
-      const { count, error } = await admin
-        .from('saved_items')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', userId)
-        .in('tags_status', statuses);
-      if (error) throw new Error(`Database error: ${error.message}`);
-      return count || 0;
+      const rows = await run('select count(*)::int as n from saved_items where user_id = $1 and tags_status = any($2::text[])', [
+        userId,
+        statuses,
+      ]);
+      return rows[0]?.n || 0;
     },
 
     async getVideoMeta(userId, videoId) {
-      return unwrap(
-        await admin.from('video_metadata').select(VIDEO_META_COLUMNS).eq('user_id', userId).eq('video_id', videoId).maybeSingle(),
-      );
+      return first({
+        text: `select ${VIDEO_META_COLUMNS} from video_metadata where user_id = $1 and video_id = $2`,
+        values: [userId, videoId],
+      });
     },
 
     async insertVideoMeta(userId, row) {
-      return unwrap(await admin.from('video_metadata').insert({ ...row, user_id: userId }).select(VIDEO_META_COLUMNS).single());
+      return first(insertSql('video_metadata', row, { userId, returning: VIDEO_META_COLUMNS }));
     },
 
     async updateVideoMeta(userId, videoId, patch) {
-      return unwrap(
-        await admin
-          .from('video_metadata')
-          .update(patch)
-          .eq('user_id', userId)
-          .eq('video_id', videoId)
-          .select(VIDEO_META_COLUMNS)
-          .single(),
-      );
+      return single(updateSql('video_metadata', patch, { video_id: videoId }, { userId, returning: VIDEO_META_COLUMNS }), 'Video');
     },
 
     async findChannel(userId, channelId) {
-      return unwrap(
-        await admin.from('channels').select(CHANNEL_COLUMNS).eq('user_id', userId).eq('id', channelId).maybeSingle(),
-      );
+      return first({ text: `select ${CHANNEL_COLUMNS} from channels where user_id = $1 and id = $2`, values: [userId, channelId] });
     },
 
     async insertChannel(userId, row) {
-      return unwrap(await admin.from('channels').insert({ ...row, user_id: userId }).select(CHANNEL_COLUMNS).single());
+      return first(insertSql('channels', row, { userId, returning: CHANNEL_COLUMNS }));
     },
   };
 }
+

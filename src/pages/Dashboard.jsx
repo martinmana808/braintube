@@ -48,7 +48,7 @@ function Banner({ tone = 'neutral', icon, children }) {
 }
 
 export function Dashboard() {
-  const { columns, ui, patchUi, loaded, online, pendingWrites, quotaExceeded, savedTags, savedItemsReady, channels } = useApp();
+  const { columns, ui, patchUi, loaded, online, pendingWrites, quotaExceeded, savedTags, channels } = useApp();
 
   const [collapsed, setCollapsed] = useState(() => readJSON(COLLAPSED_KEY, false));
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -239,14 +239,6 @@ export function Dashboard() {
                 }
                 toolbar={
                   <>
-                    {!savedItemsReady && (
-                      <div className="mx-3 mt-3 rounded-xl bg-amber-50 px-3 py-2.5 text-[12.5px] leading-relaxed text-amber-900 ring-1 ring-inset ring-amber-600/15">
-                        Run the new database migration to save web pages and Instagram posts.{' '}
-                        <button type="button" className="font-medium underline underline-offset-2" onClick={() => openSettings('iphone')}>
-                          How
-                        </button>
-                      </div>
-                    )}
                     {savedTags.length > 0 && (
                       <div className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-line/70 px-4 py-2.5 scroll-quiet">
                         {savedTags.map(({ tag, count }) => {

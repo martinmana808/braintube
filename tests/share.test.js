@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createShareHandler } from '../server/handlers/share.js';
 import {
-  JWT_A,
+  SESSION_A,
   TOKEN_A,
   TOKEN_B,
   TOKEN_REVOKED,
@@ -33,12 +33,12 @@ describe('share: HTTP basics', () => {
 
   it('returns 500 with a clean message when the server is not configured', async () => {
     const handler = createShareHandler(() => {
-      throw new Error('SUPABASE_SERVICE_ROLE_KEY missing');
+      throw new Error('DATABASE_URL must be set');
     });
     const res = await call(handler, { body: { input: VIDEO_URL } });
     expect(res.status).toBe(500);
     expect(res.body.message).toBe('BrainTube server is not configured');
-    expect(JSON.stringify(res.body)).not.toContain('SERVICE_ROLE');
+    expect(JSON.stringify(res.body)).not.toContain('DATABASE_URL');
   });
 });
 
@@ -71,17 +71,29 @@ describe('share: authentication', () => {
     expect(limited.body.ok).toBe(false);
   });
 
-  it('accepts a Supabase JWT from the web app', async () => {
+  it('accepts the web app session cookie', async () => {
     const { handler, deps } = setup();
-    const res = await call(handler, { token: JWT_A, body: { input: VIDEO_URL, action: 'save_item' } });
+    const res = await call(handler, { token: SESSION_A, body: { input: VIDEO_URL, action: 'save_item' } });
     expect(res.status).toBe(200);
     expect(deps.db.state.saved[0].user_id).toBe(USER_A);
-    expect(deps.admin.rpc).not.toHaveBeenCalled();
+    expect(deps.tokens.consume).not.toHaveBeenCalled();
   });
 
-  it('401 for a bad JWT', async () => {
+  it('401 for a bearer that is not a share token, even with a session cookie', async () => {
     const { handler } = setup();
     expect((await call(handler, { token: 'not.a.jwt', body: { input: VIDEO_URL } })).status).toBe(401);
+    const res = await handler({
+      httpMethod: 'POST',
+      headers: { authorization: 'Bearer not.a.jwt', cookie: `bt_session=${SESSION_A}` },
+      body: JSON.stringify({ input: VIDEO_URL }),
+    });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('401 for an unknown session cookie', async () => {
+    const { handler } = setup();
+    const res = await handler({ httpMethod: 'POST', headers: { cookie: 'bt_session=forged' }, body: JSON.stringify({ input: VIDEO_URL }) });
+    expect(res.statusCode).toBe(401);
   });
 });
 

@@ -1,35 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // ---------------------------------------------------------------- fakes
-// A scripted Supabase client: every call records what it was asked and resolves
-// with the next scripted result ({ error, status }), default success.
+// A scripted data API: every mutate() records what it was asked and answers
+// with the next scripted result ({ error, status }), default success. A
+// network failure throws a TypeError like fetch does; a server answer throws
+// an ApiError-like error carrying its status.
 const calls = [];
 const script = [];
 const nextResult = () => script.shift() ?? { error: null, status: 200 };
 
-function builder(entry) {
-  const chain = {
-    eq(column, value) {
-      entry.match[column] = value;
-      return chain;
-    },
-    then(resolve, reject) {
-      calls.push(entry);
-      return Promise.resolve(nextResult()).then(resolve, reject);
-    },
-  };
-  return chain;
-}
-
 const auth = { signedIn: true };
-vi.mock('../src/lib/supabase.js', () => ({
-  supabase: {
-    auth: { getSession: async () => ({ data: { session: auth.signedIn ? { access_token: 't' } : null } }) },
-    from: (table) => ({
-      upsert: (values, options) => builder({ kind: 'upsert', table, values, options, match: {} }),
-      update: (values) => builder({ kind: 'update', table, values, match: {} }),
-      delete: () => builder({ kind: 'delete', table, match: {} }),
-    }),
+vi.mock('../src/lib/session.js', () => ({ hasCachedSession: () => auth.signedIn }));
+vi.mock('../src/lib/data.js', () => ({
+  mutate: async (op) => {
+    calls.push({ kind: op.type, table: op.table, values: op.values, options: { onConflict: op.onConflict, ignoreDuplicates: Boolean(op.ignoreDuplicates) }, match: op.match || {} });
+    const { error, status } = nextResult();
+    if (!error) return [];
+    if (/failed to fetch/i.test(error.message)) throw new TypeError(error.message);
+    throw Object.assign(new Error(error.message), { name: 'ApiError', status, code: error.code });
   },
 }));
 
@@ -73,7 +61,7 @@ afterEach(() => {
 
 // ---------------------------------------------------------------- tests
 describe('outbox', () => {
-  it('sends operations to Supabase in the order they were made', async () => {
+  it('sends operations to the server in the order they were made', async () => {
     const outbox = createOutbox({ storageKey: KEY });
     outbox.enqueue({ type: 'upsert', table: 'video_metadata', values: { video_id: 'a', seen: true } });
     outbox.enqueue({ type: 'update', table: 'saved_items', values: { note: 'hi' }, match: { id: 1, user_id: 'u' } });
@@ -243,6 +231,19 @@ describe('outbox', () => {
     await outbox.flush();
     expect(outbox.size()).toBe(1);
     expect(stored()[0].attempts).toBeUndefined();
+    await outbox.flush();
+    expect(outbox.size()).toBe(0);
+  });
+
+  it('keeps a change while the session is gone (401) without counting it as a failure', async () => {
+    script.push({ error: { message: 'You are signed out. Sign in again.', code: 'NO_SESSION' }, status: 401 });
+    const onDropped = vi.fn();
+    const outbox = createOutbox({ storageKey: KEY, onDropped });
+    outbox.enqueue({ type: 'update', table: 'saved_items', values: { note: 'x' }, match: { id: 'i1' } });
+    await outbox.flush();
+    expect(outbox.size()).toBe(1);
+    expect(stored()[0].attempts).toBeUndefined();
+    expect(onDropped).not.toHaveBeenCalled();
     await outbox.flush();
     expect(outbox.size()).toBe(0);
   });

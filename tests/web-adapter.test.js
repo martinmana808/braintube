@@ -7,10 +7,11 @@ describe('Vercel adapter', () => {
   it('passes method, lower-case headers and body to the handler, and returns its answer', async () => {
     const handler = vi.fn(async () => ({ statusCode: 201, headers: { 'X-Test': 'yes' }, body: '{"ok":true}' }));
     const res = await toWebHandler(handler)(
-      new Request('https://bt.example/api/share', { method: 'post', headers: { Authorization: 'Bearer abc' }, body: '{"input":"x"}' }),
+      new Request('https://bt.example/api/share?table=share_tokens', { method: 'post', headers: { Authorization: 'Bearer abc' }, body: '{"input":"x"}' }),
     );
     const event = handler.mock.calls[0][0];
     expect(event.httpMethod).toBe('POST');
+    expect(event.queryStringParameters).toEqual({ table: 'share_tokens' });
     expect(event.headers.authorization).toBe('Bearer abc');
     expect(event.body).toBe('{"input":"x"}');
     expect(event.isBase64Encoded).toBe(false);

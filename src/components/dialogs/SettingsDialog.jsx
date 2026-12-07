@@ -31,7 +31,7 @@ function General() {
   const { user, signOut, youtubeKey, saveYoutubeKey, youtubeUsage, retagAll, demo } = useApp();
   const [keyDraft, setKeyDraft] = useState(youtubeKey);
   const [retagging, setRetagging] = useState(false);
-  const name = user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'You';
+  const name = user.name || user.email?.split('@')[0] || 'You';
   const usagePct = Math.min(100, (youtubeUsage / YOUTUBE_DAILY_LIMIT) * 100);
 
   const retag = async () => {
@@ -52,7 +52,7 @@ function General() {
     <div className="divide-y divide-line">
       <Section title="Account">
         <div className="flex items-center gap-3">
-          <Avatar src={user.user_metadata?.avatar_url} name={name} size={40} />
+          <Avatar src={user.image} name={name} size={40} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-[13.5px] font-medium text-zinc-900">{name}</p>
             <p className="truncate text-[12.5px] text-zinc-500">{user.email}</p>

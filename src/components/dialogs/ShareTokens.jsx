@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Check, Copy, KeyRound, Plus, ShieldAlert, Smartphone } from 'lucide-react';
+import { BookOpen, Check, Copy, KeyRound, Plus, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
-import { supabase } from '../../lib/supabase';
+import { listShareTokens, mutate } from '../../lib/data';
 import { friendlyDate, timeAgo } from '../../lib/format';
 import { useApp } from '../../data/AppProvider';
 import { cn } from '../../lib/cn';
@@ -49,7 +49,7 @@ function CopyField({ label, value, mono = true, highlight = false }) {
 
 /** Settings → Share from iPhone. */
 export function ShareTokens() {
-  const { demo, savedItemsReady } = useApp();
+  const { demo } = useApp();
   const [tokens, setTokens] = useState([]);
   const [loading, setLoading] = useState(true);
   const [label, setLabel] = useState('iPhone');
@@ -64,12 +64,12 @@ export function ShareTokens() {
       setLoading(false);
       return;
     }
-    const { data, error: err } = await supabase
-      .from('share_tokens')
-      .select('id, label, created_at, last_used_at, revoked_at')
-      .order('created_at', { ascending: false });
-    if (err) setError(/share_tokens|does not exist|could not find/i.test(err.message) ? 'missing' : err.message);
-    else setTokens(data || []);
+    try {
+      setTokens(await listShareTokens());
+      setError(null);
+    } catch (err) {
+      setError(err.message);
+    }
     setLoading(false);
   }, [demo]);
 
@@ -87,12 +87,7 @@ export function ShareTokens() {
         return;
       }
       const tokenHash = await sha256Hex(token);
-      const { data, error: err } = await supabase
-        .from('share_tokens')
-        .insert({ token_hash: tokenHash, label: label.trim() || 'iPhone' })
-        .select('id, label, created_at, last_used_at, revoked_at')
-        .single();
-      if (err) throw err;
+      const [data] = await mutate({ type: 'insert', table: 'share_tokens', values: { token_hash: tokenHash, label: label.trim() || 'iPhone' } });
       setTokens((prev) => [data, ...prev]);
       setFresh({ id: data.id, token });
     } catch (err) {
@@ -104,32 +99,24 @@ export function ShareTokens() {
 
   const revoke = async (token) => {
     const revokedAt = new Date().toISOString();
-    const { error: err } = demo ? { error: null } : await supabase.from('share_tokens').update({ revoked_at: revokedAt }).eq('id', token.id);
-    if (err) return toast.error(err.message);
+    try {
+      if (!demo) await mutate({ type: 'update', table: 'share_tokens', values: { revoked_at: revokedAt }, match: { id: token.id } });
+    } catch (err) {
+      return toast.error(err.message);
+    }
     setTokens((prev) => prev.map((t) => (t.id === token.id ? { ...t, revoked_at: revokedAt } : t)));
     if (fresh?.id === token.id) setFresh(null);
     toast.success(`“${token.label}” revoked. Shortcuts using it stop working now.`);
   };
 
   const remove = async (token) => {
-    const { error: err } = demo ? { error: null } : await supabase.from('share_tokens').delete().eq('id', token.id);
-    if (err) return toast.error(err.message);
+    try {
+      if (!demo) await mutate({ type: 'delete', table: 'share_tokens', match: { id: token.id } });
+    } catch (err) {
+      return toast.error(err.message);
+    }
     setTokens((prev) => prev.filter((t) => t.id !== token.id));
   };
-
-  if (error === 'missing' || !savedItemsReady) {
-    return (
-      <div className="flex gap-3 rounded-xl bg-amber-50 p-4 text-[13px] text-amber-900 ring-1 ring-inset ring-amber-600/15">
-        <ShieldAlert className="mt-0.5 size-4 shrink-0" />
-        <div>
-          <p className="font-medium">One step left: run the database migration.</p>
-          <p className="mt-1 text-amber-800/80">
-            Paste <code className="font-mono text-[12px]">supabase/migrations/20261130000000_send_to_braintube.sql</code> into the Supabase SQL editor and run it. Then reopen Settings.
-          </p>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-5">
@@ -183,6 +170,10 @@ export function ShareTokens() {
         <p className="mb-2 text-[11.5px] font-medium text-zinc-500">Your tokens</p>
         {loading ? (
           <div className="skeleton h-14 rounded-xl" />
+        ) : error && tokens.length === 0 ? (
+          <p className="rounded-xl px-3 py-4 text-center text-[13px] text-red-600 border border-dashed border-line-strong">
+            Couldn&apos;t load your tokens: {error}
+          </p>
         ) : tokens.length === 0 ? (
           <p className="rounded-xl px-3 py-4 text-center text-[13px] text-zinc-400 border border-dashed border-line-strong">No tokens yet.</p>
         ) : (

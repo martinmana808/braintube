@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ArrowRight, BookmarkCheck, CircleCheck, Smartphone, Youtube } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { BookmarkCheck, Smartphone, Youtube } from 'lucide-react';
+import { signInWithGoogle } from '../lib/session';
 import { Button } from '../components/ui/Button';
 import { LogoMark, Wordmark } from '../components/ui/Logo';
 
@@ -21,29 +21,26 @@ const FEATURES = [
   { icon: BookmarkCheck, title: 'Keep what matters', body: 'Notes, tags and a viewer that pages through a column like a playlist.' },
 ];
 
+/** Better Auth sends errors back as /login?error=<code>. */
+function errorFromUrl() {
+  const code = new URLSearchParams(window.location.search).get('error');
+  if (!code) return null;
+  return code === 'access_denied' ? 'Google sign-in was cancelled.' : `Sign-in didn't work (${code.replace(/_/g, ' ')}). Try again.`;
+}
+
 export function Login() {
-  const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState(null); // 'google' | 'email'
-  const [message, setMessage] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState(errorFromUrl);
 
   const google = async () => {
-    setBusy('google');
+    setBusy(true);
     setMessage(null);
-    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
-    if (error) {
-      setMessage({ tone: 'error', text: error.message });
-      setBusy(null);
+    try {
+      await signInWithGoogle(); // the page goes to Google from here
+    } catch (error) {
+      setMessage(navigator.onLine ? error.message : 'You need a connection to sign in.');
+      setBusy(false);
     }
-  };
-
-  const magicLink = async (event) => {
-    event.preventDefault();
-    if (!email.trim()) return;
-    setBusy('email');
-    setMessage(null);
-    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: `${window.location.origin}/` } });
-    setBusy(null);
-    setMessage(error ? { tone: 'error', text: error.message } : { tone: 'ok', text: 'Check your inbox for a sign-in link.' });
   };
 
   return (
@@ -94,39 +91,12 @@ export function Login() {
           <h2 className="text-[22px] font-semibold tracking-[-0.02em] text-zinc-900">Sign in</h2>
           <p className="mt-1 text-[14px] text-zinc-500">Pick up your feed where you left it.</p>
 
-          <Button size="lg" className="mt-7 w-full" onClick={google} loading={busy === 'google'}>
-            {busy !== 'google' && <GoogleIcon />} Continue with Google
+          <Button size="lg" className="mt-7 w-full" onClick={google} loading={busy}>
+            {!busy && <GoogleIcon />} Continue with Google
           </Button>
 
-          <div className="my-6 flex items-center gap-3 text-xs text-zinc-400">
-            <div className="h-px flex-1 bg-line" />
-            or with email
-            <div className="h-px flex-1 bg-line" />
-          </div>
-
-          <form onSubmit={magicLink} className="space-y-2.5">
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              autoComplete="email"
-              className="h-11 w-full rounded-xl bg-white px-3.5 text-[14px] shadow-card outline-none ring-1 ring-inset ring-line-strong placeholder:text-zinc-400 focus:ring-2 focus:ring-brand-500"
-            />
-            <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy === 'email'} disabled={!email.trim()}>
-              Email me a sign-in link {busy !== 'email' && <ArrowRight />}
-            </Button>
-          </form>
-
           {message && (
-            <p
-              className={`mt-4 flex items-center gap-2 rounded-xl px-3 py-2.5 text-[13px] ring-1 ring-inset ${
-                message.tone === 'ok' ? 'bg-brand-50 text-brand-700 ring-brand-600/15' : 'bg-red-50 text-red-700 ring-red-600/10'
-              }`}
-            >
-              {message.tone === 'ok' && <CircleCheck className="size-4 shrink-0" />}
-              {message.text}
-            </p>
+            <p className="mt-4 rounded-xl bg-red-50 px-3 py-2.5 text-[13px] text-red-700 ring-1 ring-inset ring-red-600/10">{message}</p>
           )}
         </div>
       </section>

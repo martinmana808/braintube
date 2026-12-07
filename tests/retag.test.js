@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createRetagHandler } from '../server/handlers/retag.js';
-import { JWT_A, TOKEN_A, USER_A, USER_B, call, createDeps } from './fakes.js';
+import { SESSION_A, TOKEN_A, USER_A, USER_B, call, createDeps } from './fakes.js';
 
 const seed = (deps) => {
   deps.db.state.saved.push(
@@ -22,7 +22,7 @@ describe('retag', () => {
   it('tags the user\'s pending items only', async () => {
     const deps = createDeps();
     seed(deps);
-    const res = await call(createRetagHandler(deps), { token: JWT_A, body: {} });
+    const res = await call(createRetagHandler(deps), { token: SESSION_A, body: {} });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ ok: true, processed: 2, remaining: 0 });
     expect(res.body.items.map((i) => i.id).sort()).toEqual(['p1', 'p2']);
@@ -33,7 +33,7 @@ describe('retag', () => {
   it('includeFailed also retries failed items', async () => {
     const deps = createDeps();
     seed(deps);
-    const res = await call(createRetagHandler(deps), { token: JWT_A, body: { includeFailed: true } });
+    const res = await call(createRetagHandler(deps), { token: SESSION_A, body: { includeFailed: true } });
     expect(res.body.processed).toBe(3);
     expect(deps.db.state.saved.find((r) => r.id === 'f1').tags_status).toBe('done');
   });
@@ -45,7 +45,7 @@ describe('retag', () => {
       if (item.title === 'Rockets') deps.db.state.saved = deps.db.state.saved.filter((r) => r.id !== 'p1');
       return { tags: ['Science'], status: 'done' };
     });
-    const res = await call(createRetagHandler(deps), { token: JWT_A, body: {} });
+    const res = await call(createRetagHandler(deps), { token: SESSION_A, body: {} });
     expect(res.status).toBe(200);
     expect(res.body.items.map((i) => i.id)).toEqual(['p2']);
     expect(res.body.processed).toBe(1);
@@ -57,21 +57,21 @@ describe('retag', () => {
     deps.db.updateSavedItem = vi.fn(async () => {
       throw new Error('Database error: connection refused');
     });
-    const res = await call(createRetagHandler(deps), { token: JWT_A, body: {} });
+    const res = await call(createRetagHandler(deps), { token: SESSION_A, body: {} });
     expect(res.status).toBe(500);
   });
 
   it('respects the limit', async () => {
     const deps = createDeps();
     seed(deps);
-    const res = await call(createRetagHandler(deps), { token: JWT_A, body: { limit: 1 } });
+    const res = await call(createRetagHandler(deps), { token: SESSION_A, body: { limit: 1 } });
     expect(res.body).toMatchObject({ processed: 1, remaining: 1 });
   });
 
   it('503 when Groq is not configured', async () => {
     const deps = createDeps({ tagger: vi.fn(async () => ({ tags: [], status: 'pending', code: 'NO_KEY' })) });
     seed(deps);
-    const res = await call(createRetagHandler(deps), { token: JWT_A, body: {} });
+    const res = await call(createRetagHandler(deps), { token: SESSION_A, body: {} });
     expect(res.status).toBe(503);
   });
 
@@ -82,7 +82,7 @@ describe('retag', () => {
       .mockResolvedValueOnce({ tags: [], status: 'pending', code: 'RATE_LIMIT' });
     const deps = createDeps({ tagger });
     seed(deps);
-    const res = await call(createRetagHandler(deps), { token: JWT_A, body: {} });
+    const res = await call(createRetagHandler(deps), { token: SESSION_A, body: {} });
     expect(res.body).toMatchObject({ ok: true, processed: 1, remaining: 1 });
     expect(res.body.message).toMatch(/rate limited/);
   });

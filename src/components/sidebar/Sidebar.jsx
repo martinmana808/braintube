@@ -111,7 +111,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, onAdd, onNewCategory, on
   const [view, setView] = useState(() => readJSON(VIEW_KEY, 'list'));
   const [closedGroups, setClosedGroups] = useState(() => new Set());
   const soloCount = ui.soloChannelIds.length + ui.soloCategoryIds.length;
-  const name = user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'You';
+  const name = user.name || user.email?.split('@')[0] || 'You';
   const sortedChannels = [...channels].sort((a, b) => a.name.localeCompare(b.name));
 
   const changeView = (next) => {
@@ -144,7 +144,7 @@ export function Sidebar({ collapsed, onToggleCollapsed, onAdd, onNewCategory, on
           type="button"
           className={cn('flex min-w-0 items-center gap-2 rounded-lg p-1 text-left transition-colors hover:bg-zinc-900/[0.05] data-[state=open]:bg-zinc-900/[0.05]', !collapsed && 'flex-1 pr-2')}
         >
-          <Avatar src={user.user_metadata?.avatar_url} name={name} size={26} />
+          <Avatar src={user.image} name={name} size={26} />
           {!collapsed && (
             <span className="min-w-0">
               <span className="block truncate text-[13px] font-medium text-zinc-800">{name}</span>

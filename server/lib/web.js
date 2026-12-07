@@ -11,6 +11,7 @@ export function toWebHandler(handler) {
     const result = await handler({
       httpMethod: method,
       headers: Object.fromEntries(request.headers), // Headers keys are already lower-case
+      queryStringParameters: Object.fromEntries(new URL(request.url).searchParams),
       body,
       isBase64Encoded: false,
     });

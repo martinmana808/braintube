@@ -2,10 +2,11 @@
 // request so that importing a function module never needs env vars (tests).
 
 import allowedTags from '../../src/config/tags.json' with { type: 'json' };
-import { createAuthenticator } from './auth.js';
+import { createAuthenticator, shareTokenConsumer } from './auth.js';
+import { getAuth, sessionUserId } from './betterAuth.js';
 import { createDb } from './db.js';
 import { createPageFetcher } from './page.js';
-import { getAdminClient } from './supabaseAdmin.js';
+import { getPool, makeQuery } from './pg.js';
 import { createTagger } from './tagger.js';
 import { createYouTubeClient } from './youtube.js';
 
@@ -17,11 +18,16 @@ let cached;
 
 export function buildDeps(env = process.env) {
   if (cached) return cached;
-  const admin = getAdminClient(env);
+  const query = makeQuery(getPool(env));
+  const betterAuth = getAuth(env);
   const fetchPage = createPageFetcher();
   cached = {
-    auth: createAuthenticator({ admin }),
-    db: createDb(admin),
+    query,
+    auth: createAuthenticator({
+      consumeShareToken: shareTokenConsumer(query),
+      getSessionUserId: (headers) => sessionUserId(betterAuth, headers),
+    }),
+    db: createDb(query),
     fetchPage,
     youtube: createYouTubeClient({ apiKey: env.YOUTUBE_API_KEY || env.VITE_YOUTUBE_API_KEY, fetchPage }),
     tagger: createTagger({ apiKey: env.GROQ_API_KEY || env.VITE_GROQ_API_KEY, allowedTags }),

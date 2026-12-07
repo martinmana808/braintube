@@ -1,5 +1,5 @@
 // Dev-only demo data: open http://localhost:5173/?demo to see the UI with
-// fixtures, without signing in and without touching Supabase.
+// fixtures, without signing in and without touching the server.
 
 export const IS_DEMO =
   import.meta.env.DEV && typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('demo');
@@ -7,7 +7,8 @@ export const IS_DEMO =
 export const DEMO_USER = {
   id: 'demo-user',
   email: 'demo@braintube.local',
-  user_metadata: { full_name: 'Demo User' },
+  name: 'Demo User',
+  image: null,
 };
 
 const hoursAgo = (h) => new Date(Date.now() - h * 3600_000).toISOString();

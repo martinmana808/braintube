@@ -2,7 +2,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { startOfDay } from 'date-fns';
 import { toast } from 'sonner';
-import { forgetStoredSession, supabase } from '../lib/supabase';
+import { mutate, pullAll } from '../lib/data';
+import { sessionLost, signOut as endSession } from '../lib/session';
 import { LEGACY_KEYS, readJSON, userKey, writeJSON } from '../lib/storage';
 import { createOutbox } from '../lib/outbox';
 import { createDebouncedWriter } from '../lib/debouncedWriter';
@@ -32,10 +33,6 @@ export function useApp() {
 
 const DAY_MS = 86_400_000;
 const SYNC_EVERY_MS = 10 * 60_000;
-
-function isMissingTable(error) {
-  return error?.code === '42P01' || error?.code === 'PGRST205' || /does not exist|could not find the table/i.test(error?.message || '');
-}
 
 function usePersist(writer, key, value, enabled) {
   useEffect(() => {
@@ -73,7 +70,6 @@ export function AppProvider({ user, children }) {
   const [quotaExceeded, setQuotaExceeded] = useState(false);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [pendingWrites, setPendingWrites] = useState(0);
-  const [savedItemsReady, setSavedItemsReady] = useState(true);
   const [youtubeKey, setYoutubeKey] = useState(readYoutubeKey);
   const [youtubeUsage, setYoutubeUsage] = useState(getYoutubeUsage);
   const youtubeKeyRef = useRef(youtubeKey);
@@ -187,12 +183,13 @@ export function AppProvider({ user, children }) {
             updateChannels((prev) =>
               prev.map((c) => (c.id === channel.id ? { ...c, cachedVideos: merged, lastSyncedAt: syncedAt } : c)),
             );
-            const { error } = await supabase
-              .from('channels')
-              .update({ cached_videos: merged, last_synced_at: syncedAt })
-              .eq('id', channel.id)
-              .eq('user_id', userId);
-            if (error) console.warn('[sync] could not store cache for', channel.name, error.message);
+            // Only a cache: if it doesn't reach the server, the next sync writes it again.
+            mutate({
+              type: 'update',
+              table: 'channels',
+              values: { cached_videos: merged, last_synced_at: syncedAt },
+              match: { id: channel.id },
+            }).catch((error) => console.warn('[sync] could not store cache for', channel.name, error.message));
             synced += 1;
           } catch (error) {
             if (error instanceof QuotaExceededError) {
@@ -209,7 +206,7 @@ export function AppProvider({ user, children }) {
         setSyncing(false);
       }
     },
-    [demo, userId, channelsRef, updateChannels],
+    [demo, channelsRef, updateChannels],
   );
 
   // ------------------------------------------------------------------ refresh
@@ -235,11 +232,10 @@ export function AppProvider({ user, children }) {
       );
     }
     if (!rows.length) return;
-    const { data, error } = await supabase
-      .from('saved_items')
-      .upsert(rows, { onConflict: 'user_id,normalized_url', ignoreDuplicates: true })
-      .select();
-    if (error) {
+    let data;
+    try {
+      data = await mutate({ type: 'upsert', table: 'saved_items', values: rows, onConflict: 'user_id,normalized_url', ignoreDuplicates: true });
+    } catch (error) {
       console.warn('[backfill] saved videos not copied yet:', error.message);
       backfilledRef.current = false;
       return;
@@ -275,48 +271,34 @@ export function AppProvider({ user, children }) {
 
   const refresh = useCallback(async () => {
     if (demo || !navigator.onLine) return;
-    // Opened from the stored session while its token can't be refreshed: reads
-    // would run as anon and come back empty, wiping the local cache. Wait.
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session) return;
     await outbox.flush();
     const changesBefore = outbox.changeCount();
-    const [cats, chans, states, items] = await Promise.all([
-      supabase.from('categories').select('*').order('name'),
-      supabase.from('channels').select('*'),
-      supabase.from('video_metadata').select('video_id, seen, saved, deleted, notes, custom_title, last_updated'),
-      supabase.from('saved_items').select('*').order('saved_at', { ascending: false }),
-    ]);
-    if ([cats, chans, states].some((r) => r.error && isNetworkError(r.error))) return;
+    let data;
+    try {
+      data = await pullAll();
+    } catch (error) {
+      // The session is gone (expired or signed out elsewhere): back to Login.
+      // Queued changes stay on this device and go out after signing in again.
+      if (error.code === 'NO_SESSION') sessionLost();
+      else if (!isNetworkError(error)) console.error('[refresh]', error);
+      return;
+    }
 
     // Don't overwrite local changes still waiting to be sent, or made while this
     // pull was in flight (the server answer predates them).
-    const clean = outbox.size() === 0 && outbox.changeCount() === changesBefore;
-    if (!cats.error && clean) updateCategories(cats.data || []);
-    else if (cats.error) console.error('[refresh] categories', cats.error);
-    if (!chans.error && clean) updateChannels((chans.data || []).map(mapChannelRow));
-    else if (chans.error) console.error('[refresh] channels', chans.error);
-    if (!states.error && clean) updateVideoStates(mapVideoStateRows(states.data || []));
-    else if (states.error) console.error('[refresh] video_metadata', states.error);
-
-    if (items.error) {
-      if (isMissingTable(items.error)) setSavedItemsReady(false);
-      else console.error('[refresh] saved_items', items.error);
-    } else {
-      setSavedItemsReady(true);
-      if (clean) updateSavedItems(items.data || []);
+    if (outbox.size() === 0 && outbox.changeCount() === changesBefore) {
+      updateCategories(data.categories || []);
+      updateChannels((data.channels || []).map(mapChannelRow));
+      updateVideoStates(mapVideoStateRows(data.videoMetadata || []));
+      updateSavedItems(data.savedItems || []);
     }
     setLoaded(true);
 
-    if (!items.error) {
-      await backfillLegacySaves();
-      retagOnce();
-    }
+    await backfillLegacySaves();
+    retagOnce();
   }, [demo, outbox, updateCategories, updateChannels, updateVideoStates, updateSavedItems, backfillLegacySaves, retagOnce]);
 
-  // First load: cached data is already on screen; refresh from Supabase, then sync.
+  // First load: cached data is already on screen; refresh from the server, then sync.
   useEffect(() => {
     let cancelled = false;
     refresh().then(() => {
@@ -397,12 +379,12 @@ export function AppProvider({ user, children }) {
   const saveVideo = useCallback(
     (entry, restoreRow) => {
       commitVideoState(entry.videoId, { saved: true, deleted: false });
-      if (savedItemsReady && !savedItemsRef.current.some((r) => r.video_id === entry.videoId)) {
+      if (!savedItemsRef.current.some((r) => r.video_id === entry.videoId)) {
         putSavedItem(restoreRow || youtubeSavedItemRow({ userId, entry }));
       }
       patchUi({ savedOpen: true });
     },
-    [commitVideoState, savedItemsReady, savedItemsRef, putSavedItem, userId, patchUi],
+    [commitVideoState, savedItemsRef, putSavedItem, userId, patchUi],
   );
 
   const unsaveVideo = useCallback(
@@ -582,12 +564,11 @@ export function AppProvider({ user, children }) {
         return row;
       }
       if (!navigator.onLine) throw new Error('You need a connection to create a category');
-      const { data, error } = await supabase.from('categories').insert([{ name: clean, user_id: userId }]).select().single();
-      if (error) throw new Error(error.message);
+      const [data] = await mutate({ type: 'insert', table: 'categories', values: { name: clean } });
       updateCategories((prev) => [...prev, data].sort((a, b) => a.name.localeCompare(b.name)));
       return data;
     },
-    [categories, demo, userId, updateCategories],
+    [categories, demo, updateCategories],
   );
 
   const deleteCategory = useCallback(
@@ -627,12 +608,7 @@ export function AppProvider({ user, children }) {
 
   const signOut = useCallback(async () => {
     if (demo) return;
-    const { error } = navigator.onLine ? await supabase.auth.signOut() : { error: new Error('offline') };
-    if (error) {
-      // Couldn't reach the auth server: sign out on this device.
-      forgetStoredSession();
-      window.location.assign('/login');
-    }
+    await endSession(); // offline: signs out here now, and on the server once the connection is back
   }, [demo]);
 
   // ------------------------------------------------------------- derivations
@@ -723,7 +699,6 @@ export function AppProvider({ user, children }) {
       online,
       pendingWrites,
       quotaExceeded,
-      savedItemsReady,
       youtubeKey,
       youtubeUsage,
       // ui
@@ -754,7 +729,7 @@ export function AppProvider({ user, children }) {
     }),
     [
       user, demo, channels, categories, channelsById, columns, channelStats, savedEntries.length, savedTags, entryByKey,
-      loaded, syncing, online, pendingWrites, quotaExceeded, savedItemsReady, youtubeKey, youtubeUsage,
+      loaded, syncing, online, pendingWrites, quotaExceeded, youtubeKey, youtubeUsage,
       ui, patchUi, toggleSoloChannel, toggleSoloCategory, clearSolo,
       refresh, syncFeed, toggleSeen, markSeen, toggleBin, saveVideo, unsave, setNote, rename, inspectLink, saveLink, retagAll,
       removeChannel, setChannelCategory, addCategory, deleteCategory, saveYoutubeKey, signOut,

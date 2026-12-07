@@ -17,7 +17,7 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
           if (/node_modules\/(react|react-dom|scheduler|react-router|react-router-dom)\//.test(id)) return 'vendor-react';
-          if (id.includes('node_modules/@supabase/')) return 'vendor-supabase';
+          if (/node_modules\/(better-auth|@better-auth|@better-fetch|better-call|nanostores|zod|jose|defu)\//.test(id)) return 'vendor-auth';
           if (/node_modules\/(motion|motion-dom|motion-utils|framer-motion)\//.test(id)) return 'vendor-motion';
           return undefined;
         },

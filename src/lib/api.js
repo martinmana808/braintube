@@ -1,5 +1,3 @@
-import { supabase } from './supabase';
-
 export class ApiError extends Error {
   constructor(message, status, data) {
     super(message);
@@ -10,20 +8,17 @@ export class ApiError extends Error {
   }
 }
 
-/** POST to one of our server functions (/api/*), authenticated with the Supabase session. */
-async function post(path, body) {
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  if (!session) throw new ApiError('You are signed out. Sign in again.', 401, { code: 'NO_SESSION' });
-
+/**
+ * Calls one of our server functions (/api/*). Signed in through the session
+ * cookie, which the browser sends by itself. A 401 comes back as
+ * ApiError with code 'NO_SESSION'.
+ */
+export async function apiFetch(path, { method = 'POST', body } = {}) {
   const response = await fetch(`/api/${path}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${session.access_token}`,
-    },
-    body: JSON.stringify(body ?? {}),
+    method,
+    credentials: 'same-origin',
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
 
   let data = {};
@@ -35,16 +30,19 @@ async function post(path, body) {
   if (!response.ok || data.ok === false) {
     const fallback =
       response.status === 404 ? 'BrainTube functions are not running (use `vercel dev`).' : `Request failed (${response.status})`;
+    if (response.status === 401) {
+      throw new ApiError('You are signed out. Sign in again.', 401, { ...data, code: 'NO_SESSION' });
+    }
     throw new ApiError(data.message || fallback, response.status, data);
   }
   return data;
 }
 
 /** Same endpoint the iOS Shortcut uses. action: inspect | save_item | follow_source | both */
-export const shareLink = ({ input, action, note }) => post('share', { input, action, note });
+export const shareLink = ({ input, action, note }) => apiFetch('share', { body: { input, action, note } });
 
 /** Ask the server to (re)tag saved items still waiting for AI tags. */
-export const retagPending = (options = {}) => post('retag', options);
+export const retagPending = (options = {}) => apiFetch('retag', { body: options });
 
 /** True for errors caused by being offline / the request never reaching the server. */
 export function isNetworkError(error) {

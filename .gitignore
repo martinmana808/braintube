@@ -33,3 +33,4 @@ dist-ssr
 
 # Local Supabase backups (contain personal data)
 backups/
+.env*
