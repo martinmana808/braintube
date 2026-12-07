@@ -1,0 +1,7 @@
+# Never upload these to Vercel (keys, personal data, local worktrees).
+.env
+.env.*
+backups
+.worktrees
+node_modules
+deno.lock
