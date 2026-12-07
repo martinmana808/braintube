@@ -149,7 +149,8 @@ try {
       id: u.id,
       name: meta.full_name || meta.name || u.email.split('@')[0],
       email: u.email.toLowerCase(),
-      emailVerified: Boolean(u.email_confirmed_at || u.confirmed_at),
+      // Google only attaches a sign-in to an existing user whose email is verified.
+      emailVerified: Boolean(u.email_confirmed_at || u.confirmed_at || (u.app_metadata?.providers || []).includes('google')),
       image: meta.avatar_url || meta.picture || null,
       createdAt: u.created_at || new Date().toISOString(),
       updatedAt: new Date().toISOString(),

@@ -27,11 +27,9 @@ export function buildAuthOptions(env, database) {
     // email: signing in with Google attaches to it instead of making a new one.
     account: { accountLinking: { enabled: true, trustedProviders: ['google'] } },
     // A personal app: stay signed in for 60 days, renewed while you use it.
-    session: {
-      expiresIn: 60 * DAY_S,
-      updateAge: DAY_S,
-      cookieCache: { enabled: true, maxAge: 5 * 60 },
-    },
+    // No cookie cache: every request checks the session in the database, so
+    // signing out ends it at once.
+    session: { expiresIn: 60 * DAY_S, updateAge: DAY_S },
     telemetry: { enabled: false },
   };
 }
