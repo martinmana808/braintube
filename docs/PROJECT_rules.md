@@ -2,16 +2,16 @@
 
 ## 1. Tech Stack & Non-Negotiables
 - **Frontend**: React (Vite), Tailwind CSS, Framer Motion for animations.
-- **Backend/Storage**: Supabase (Database & Auth), Vercel Functions (entries in `/api/`, logic in `/server/`).
+- **Backend/Storage**: Neon Postgres created through Vercel (schema in `/db/migrations/`), Better Auth with Google for sign-in, Vercel Functions (entries in `/api/`, logic in `/server/`). The browser never queries the database directly; it goes through `/api/data`.
 - **APIs**: YouTube Data API v3 (channel fetching), Groq API (Llama 3, for transcripts/summaries).
-- **State Management**: LocalStorage for session caches and ephemeral states, Supabase for permanent sync.
+- **State Management**: LocalStorage for caches, the signed-in user and the offline outbox; Neon (through `/api/data`) for permanent sync.
 
 ## 2. Directory Structure
 - `/src/components/`: Reusable, atomic React components (modals, cards, UI elements).
 - `/src/components/sidebar/`: Sidebar specific sub-components (UserProfile, SettingsPanel, Channels).
 - `/src/components/column/`: Video Column abstraction and structural lists.
 - `/src/pages/`: Page roots (Dashboard).
-- `/src/lib/`: Supabase client, server API wrappers (`api.js`), and quota trackers.
+- `/src/lib/`: sign-in (`session.js`), server API wrappers (`api.js`, `data.js`), the offline outbox, and quota trackers.
 - `/docs/`: The Master Logging Protocol source of truth. Contains Indes, Vault, Manifesto, and Rules.
 
 ## 3. Coding Standards

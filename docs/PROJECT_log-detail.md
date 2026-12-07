@@ -1,5 +1,25 @@
 # BrainTube Forensic Logs
 
+<a name="log-20261207-neon"></a>
+## [2026-12-07] Supabase replaced by Neon + Better Auth, live on Vercel
+
+**Request:** stop using Supabase and use Vercel's database instead; "go from start to finish".
+
+**Change**
+- Database: Neon Postgres `braintube-db` (free plan, `gru1` São Paulo) created with `vercel install neon` and connected to the new Vercel project `braintube`. Schema in `db/migrations/0001_init.sql` (the old v1 tables, `saved_items`, `share_tokens`, `consume_share_token()` and Better Auth's tables; no RLS, `user_id` is text). `npm run db:migrate` applies it and records it in `_migrations`.
+- Sign-in: Better Auth 1.7 (`server/lib/betterAuth.js`, `api/auth.js` behind a `/api/auth/:path*` rewrite). Google only, 60-day session cookie, account linking by email so users copied from Supabase keep their data. The client (`src/lib/session.js`) remembers the user in localStorage so the app still opens offline; a sign-out made offline finishes when the connection is back.
+- Data: `api/data.js` → `server/handlers/data.js`. GET returns the four collections; POST runs one insert / upsert / update / delete. Tables, columns, match columns and upsert targets are whitelisted; `user_id` always comes from the session; an upsert never overwrites another user's row. 400 for bad requests and values, 409 for duplicates, 401 `NO_SESSION` when signed out (the outbox keeps the change until you sign in again).
+- Share / retag functions: `server/lib/db.js` now runs SQL through the same pg pool (`server/lib/sql.js` builders); share tokens still go through `consume_share_token()`; the web app is recognised by its session cookie, not a JWT.
+- Removed: Supabase client and keys, the keep-alive function and schedule, the "run the migration" banners, the email sign-in link.
+- `scripts/copy-from-supabase.mjs`: reads users and tables from Supabase with the service key (read-only), writes a JSON backup to `backups/`, then copies everything into Neon in one transaction (idempotent).
+- pg: Neon's `sslmode=require` is passed as `verify-full` (same behaviour, no warning). `.vercelignore` keeps `.env*`, `backups/` and `.worktrees/` out of uploads.
+
+**Verification**
+- `npm test`: 251 pass. New `tests/data-handler.test.js` and `tests/db.test.js` run the real schema on PGlite (in-memory Postgres): user isolation, whitelists, upserts, JSON cache, share tokens and the rate limit.
+- Lint and build clean (sign-in library in its own 10 KB gzip chunk; Supabase's ~50 KB gone).
+- Live https://braintube-pi.vercel.app: `/` 200, `/api/auth/ok` 200, `/api/auth/get-session` 200 `null`, `/api/data` 401 `NO_SESSION`, `/api/share` with an unknown token 401 (the token check ran against Neon), Google sign-in 404 "Provider not found" until the Google keys are added.
+- Not done: Google OAuth keys, the data copy (both need Martín), Netlify and Supabase untouched.
+
 <a name="log-20261204-vercel"></a>
 ## [2026-12-04] Hosting moves from Netlify to Vercel
 

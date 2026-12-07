@@ -22,7 +22,7 @@ If you have no connection, the link goes into a small queue file. It is sent aut
    The token starts with `bt_`. It is shown **once**. Copy it (AirDrop it to yourself or paste it into a note).
 2. You will need the **Endpoint** shown in the same screen. It is your BrainTube address followed by `/api/share`, for example:
    ```
-   https://your-braintube.vercel.app/api/share
+   https://braintube-pi.vercel.app/api/share
    ```
 
 You can revoke a token any time in the same Settings section. A revoked token stops working immediately.
@@ -219,7 +219,7 @@ HTTP codes: 200 ok · 400 bad request (no link, bad JSON, unknown action) · 401
 
 ```bash
 TOKEN=bt_your_token_here
-URL=https://your-braintube.vercel.app/api/share   # the Endpoint from Settings
+URL=https://braintube-pi.vercel.app/api/share   # the Endpoint from Settings
 # Local: URL=http://localhost:3000/api/share  (run `vercel dev` first)
 
 # Inspect (never saves anything)
@@ -259,7 +259,7 @@ curl -s -X POST "$URL" -H "Authorization: Bearer bt_wrong" -H 'Content-Type: app
   -d '{"input":"https://example.com","action":"inspect"}'
 ```
 
-Or run the whole set: `BT_TOKEN=bt_… scripts/smoke-share.sh` (add `BASE=https://your-braintube.vercel.app` to hit the live site, `BT_REVOKED_TOKEN=bt_…` to check a revoked token, `ONLY_INSPECT=1` to skip the cases that save).
+Or run the whole set: `BT_TOKEN=bt_… scripts/smoke-share.sh` (add `BASE=https://braintube-pi.vercel.app` to hit the live site, `BT_REVOKED_TOKEN=bt_…` to check a revoked token, `ONLY_INSPECT=1` to skip the cases that save).
 
 ---
 

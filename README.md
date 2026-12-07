@@ -4,7 +4,7 @@ A calm, curated YouTube feed, plus everything you save from your phone.
 
 You follow only the channels you choose. New uploads land in **Today** and **Past 7 days**. Anything you want to keep goes to **Saved**: YouTube videos, web pages and Instagram posts, including the ones you send from any app on your iPhone with the **Send to BrainTube** Shortcut.
 
-Live (v1, Netlify): https://braintube808.netlify.app. v2 moves to Vercel; see [TODO.md](TODO.md) for the switch-on steps.
+Live (v2, Vercel + Neon): https://braintube-pi.vercel.app. The old v1 (Netlify + Supabase) still runs at https://braintube808.netlify.app until it is switched off; see [TODO.md](TODO.md).
 
 ## What it does
 
@@ -22,32 +22,38 @@ Live (v1, Netlify): https://braintube808.netlify.app. v2 moves to Vercel; see [T
 | Part | What |
 |---|---|
 | Frontend | React 19, Vite, Tailwind CSS 4, Radix UI, motion, Sonner. `src/` |
-| Data | Supabase (Postgres + Auth with Google or email link). Row Level Security on every table. |
+| Data | Neon Postgres, created through Vercel (Storage). The browser never talks to the database: it goes through `/api/data`, which scopes every read and write to the signed-in user. |
+| Sign-in | Better Auth with Google (`/api/auth/*`), session in an httpOnly cookie, users in the same database. The signed-in user is also remembered on the device, so the app opens offline. |
 | Feed | YouTube Data API v3 from the browser. Each channel is refreshed at most once per hour (about 2 units per channel). |
-| Hosting + server | Vercel. Functions in `api/` (thin entries) with the logic in `server/`: `share` (Shortcut + Add dialog), `retag` (AI tags) and `keep-alive` (private, run daily by the `supabase-keep-alive` schedule in `vercel.json` so the free Supabase project never pauses). |
+| Hosting + server | Vercel, functions in São Paulo (`gru1`, next to the database). Entries in `api/`, logic in `server/`: `data` (the app's reads and writes), `auth` (sign-in), `share` (Shortcut + Add dialog) and `retag` (AI tags). |
 | AI tags | Groq `llama-3.1-8b-instant`, 1–3 tags chosen only from `src/config/tags.json` (edit that list freely). |
 
-Tables: `categories`, `channels` (each row caches its latest videos in `cached_videos`), `video_metadata` (your per-video state: watched, saved, bin, notes, custom title), `saved_items` (everything in Saved, any source) and `share_tokens` (hashes of your Shortcut tokens). The migration for the last two is in [`supabase/migrations/`](supabase/migrations/).
+Tables: `categories`, `channels` (each row caches its latest videos in `cached_videos`), `video_metadata` (your per-video state: watched, saved, bin, notes, custom title), `saved_items` (everything in Saved, any source), `share_tokens` (hashes of your Shortcut tokens), plus Better Auth's `user`, `session`, `account` and `verification`. The schema is in [`db/migrations/`](db/migrations/).
 
 ## Setup
 
-### 1. Database (once)
+### 1. Database
 
-Open the Supabase SQL editor, paste the whole file `supabase/migrations/20261130000000_send_to_braintube.sql` and run it. It only adds new tables and a function; it does not change existing data. It is safe to run twice.
+The Neon database is created from Vercel (Storage → Neon, or `vercel install neon`), which also adds `DATABASE_URL` to the project. Then:
+
+```bash
+vercel env pull .env.local   # DATABASE_URL and the other project variables
+npm run db:migrate           # creates the tables (safe to run again; only new files run)
+```
 
 ### 2. Environment variables
 
 | Variable | Where | What for |
 |---|---|---|
-| `VITE_SUPABASE_URL` | browser + server | Supabase project URL |
-| `VITE_SUPABASE_ANON_KEY` | browser | Supabase public (anon) key |
+| `DATABASE_URL` | server only | Neon connection string (added by Vercel when the database is connected) |
+| `BETTER_AUTH_SECRET` | server only | Random string, 32+ characters, signs the session cookie |
+| `BETTER_AUTH_URL` | server only | The app's address: `https://braintube-pi.vercel.app` in production, `http://localhost:3000` locally |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | server only | Google Cloud → APIs & Services → Credentials → OAuth client (Web). Redirect URI: `<BETTER_AUTH_URL>/api/auth/callback/google` |
 | `VITE_YOUTUBE_API_KEY` | browser | YouTube Data API key for the feed (can be overridden per device in Settings) |
-| `SUPABASE_SERVICE_ROLE_KEY` | **server only** | Lets the functions write for the user identified by the token. Never expose it to the browser. |
 | `YOUTUBE_API_KEY` | server only (optional) | Defaults to `VITE_YOUTUBE_API_KEY` |
 | `GROQ_API_KEY` | server only | AI tags. Without it, items are saved untagged and can be tagged later. |
-| `SUPABASE_URL` | server only (optional) | Defaults to `VITE_SUPABASE_URL` |
 
-Locally they go in `.env` (git-ignored). On Vercel: Project → Settings → Environment Variables. Server-only variables must **not** start with `VITE_`, or Vite would put them in the browser bundle.
+On Vercel: Project → Settings → Environment Variables (`vercel env pull .env.local` copies them for local use). Server-only variables must **not** start with `VITE_`, or Vite would put them in the browser bundle.
 
 ### 3. Run locally
 
@@ -57,7 +63,7 @@ vercel link          # once: connects this folder to the Vercel project
 vercel dev           # app + functions on http://localhost:3000
 ```
 
-`npm run dev` alone runs only the app (the Add dialog and the Shortcut endpoint need the functions). Open `http://localhost:5173/?demo` to see the UI with sample data, without signing in and without touching Supabase (dev only).
+`npm run dev` alone runs only the app (sign-in, data, the Add dialog and the Shortcut endpoint need the functions). Open `http://localhost:5173/?demo` to see the UI with sample data, without signing in and without touching the server (dev only).
 
 ### 4. iPhone Shortcut
 
@@ -66,10 +72,11 @@ In BrainTube: **Settings → Share from iPhone → Create token**. Then build th
 ## Scripts
 
 ```bash
-npm test                          # Vitest: link parsing, SSRF guard, tagging, share + retag handlers
+npm test                          # Vitest: link parsing, SSRF guard, tagging, handlers; SQL runs on PGlite (in-memory Postgres)
 npm run lint
 npm run build
-node scripts/backup-supabase.mjs  # read-only JSON export of your tables to backups/ (needs the service role key)
+npm run db:migrate                # apply db/migrations/*.sql to DATABASE_URL
+npm run copy-from-supabase        # one-time copy of the old Supabase data (reads Supabase only; --dry-run to just back up)
 BT_TOKEN=bt_... scripts/smoke-share.sh   # curl tour of the share endpoint (BASE defaults to http://localhost:3000)
 ```
 

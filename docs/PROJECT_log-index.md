@@ -2,7 +2,11 @@
 
 ## Project Summary
 BrainTube is a calm, curated YouTube feed (Today / Past 7 days) plus a Saved column for YouTube videos, web pages and Instagram posts, including links sent from any iPhone app with the "Send to BrainTube" Shortcut.
-**Tech Stack**: React 19, Vite, Tailwind CSS 4, Radix UI, motion, Supabase (Postgres + Auth), Netlify Functions, YouTube Data API v3, Groq (llama-3.1-8b-instant, tags only).
+**Tech Stack**: React 19, Vite, Tailwind CSS 4, Radix UI, motion, Neon Postgres (through Vercel), Better Auth (Google), Vercel Functions, YouTube Data API v3, Groq (llama-3.1-8b-instant, tags only).
+
+### [2026-12-07] Supabase replaced by Neon + Better Auth, live on Vercel | [Technical Details](./PROJECT_log-detail.md#log-20261207-neon)
+- Data in a Neon database created through Vercel (São Paulo); sign-in with Google through Better Auth; the browser goes through `/api/data`.
+- Live at https://braintube-pi.vercel.app. Google OAuth keys and the one-time data copy from Supabase are Martín's steps (TODO.md).
 
 ### [2026-12-04] Hosting moves from Netlify to Vercel | [Technical Details](./PROJECT_log-detail.md#log-20261204-vercel)
 - Merged the overnight sprint (`sprint-20261202`: offline open, outbox fixes, server hardening, code-split) into v2.
